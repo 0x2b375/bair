@@ -55,7 +55,7 @@ td:last-child{text-align:right;color:var(--muted)}
 #tod input{width:100%;accent-color:var(--accent);margin:0}
 #tod output{min-width:112px;color:var(--text);font-variant-numeric:tabular-nums}
 #bSound{display:none}
-#stage[data-mode="tour"] #bSound{display:inline-block}
+#stage[data-mode="tour"] #bSound,#stage[data-mode="walk"] #bSound{display:inline-block}
 #cap{position:absolute;left:50%;bottom:16px;transform:translate(-50%,10px);width:min(560px,calc(100% - 24px));padding:12px 14px 12px;border-radius:10px;background:rgba(15,26,43,.88);border:1px solid rgba(157,176,203,.35);backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:opacity .4s,transform .4s;z-index:10}
 #stage[data-mode="tour"] #cap{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
@@ -84,6 +84,26 @@ td:last-child{text-align:right;color:var(--muted)}
 .wbtns button{padding:11px 14px;font-size:15px;text-align:left}
 .wbtns .primary{background:var(--accent);border-color:var(--accent);color:#1a1205;font-weight:600}
 .wnote{margin:14px 0 0;color:var(--muted);font-size:12px}
+/* playing in walk mode */
+#aim,#use,#goals,#toast{position:absolute;display:none}
+#aim{left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.5);pointer-events:none;z-index:9;transition:transform .15s,background .15s}
+#aim.hot{background:var(--accent);transform:scale(1.8)}
+#stage[data-mode="walk"] #aim{display:block}
+#stage #use{left:50%;top:calc(50% + 26px);transform:translateX(-50%);z-index:11;white-space:nowrap;background:rgba(15,26,43,.9);border-color:rgba(157,176,203,.4)}
+#stage[data-mode="walk"] #use.show{display:block}
+#use kbd{font:600 12px var(--body);border:1px solid var(--muted);border-radius:4px;padding:0 6px;margin-right:8px}
+#goals{right:12px;top:12px;z-index:11;width:200px;padding:8px 12px;border-radius:8px;background:rgba(15,26,43,.82);border:1px solid rgba(157,176,203,.35);font-size:12px}
+#goals summary{cursor:pointer;font-weight:600}
+#goals ul{list-style:none;padding:0;margin-top:6px;gap:2px;color:var(--muted)}
+#goals li::before{content:"\25CB";margin-right:7px}
+#goals li.done{color:var(--accent)}
+#goals li.done::before{content:"\25CF"}
+#stage[data-mode="walk"] #goals{display:block}
+#stage[data-mode="walk"] #hud{right:226px}
+#toast{left:50%;bottom:64px;transform:translateX(-50%);z-index:12;padding:8px 14px;border-radius:8px;background:rgba(15,26,43,.92);border:1px solid var(--accent);white-space:nowrap;pointer-events:none}
+#stage[data-mode="walk"] #toast.show{display:block}
+@media (pointer:coarse){#use kbd{display:none}}
+@media (max-width:700px){#stage[data-mode="walk"] #hud{right:12px}#goals{top:auto;bottom:130px}#toast{bottom:176px}}
 #vig{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .6s;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 58%,rgba(0,0,0,.34) 100%);z-index:5}
 #stage[data-mode="walk"] #vig,#stage[data-mode="tour"] #vig{opacity:1}
 #stage[data-real="0"] #vig{opacity:0}
@@ -121,6 +141,10 @@ td:last-child{text-align:right;color:var(--muted)}
     <div class="ctl"><button id="bPause">Pause</button></div>
   </div>
   <canvas id="mini" width="124" height="138"></canvas>
+  <div id="aim"></div>
+  <button id="use"><kbd>E</kbd><span></span></button>
+  <details id="goals"><summary>Things to try <span></span></summary><ul></ul></details>
+  <div id="toast" aria-live="polite"></div>
   <div id="joy"><i></i></div>
   <div id="welcome">
     <div class="wcard">
@@ -516,6 +540,7 @@ function plate(x,z,y,nx,nz,socket,side){
   part(0,.042,.042,.008,'white');
   if(socket)[-.016,.016].forEach(u=>part(u,.006,.006,.01,'black'));else part(0,.022,.028,.013,'trim');
 }
+plate(3.75,.85,1.1,-1,0,false);plate(3,2.62,1.1,1,0,false);                                   // kitchen, living room
 plate(2.21,0,1.1,0,1,false,'N');plate(2,1.9,1.1,1,0,false);plate(2.9,2.68,1.1,-1,0,false);            // hall, bathroom, bedroom switches
 plate(6,4.25,.3,-1,0,true,'E');plate(6,3,.3,-1,0,true,'E');plate(3,6.3,.3,1,0,true);                  // living room
 plate(0,4.3,.55,1,0,true,'W');plate(2.9,4.95,.9,-1,0,true);                                            // bedroom
@@ -605,10 +630,11 @@ function sweep(x,z,t0){const m=new THREE.Mesh(new THREE.CircleGeometry(.8,24,t0,
 box(2.81,2.5,2.85,3.3,0,2.05,'woodDark',gSwing);sweep(2.85,2.5,Math.PI);          // bedroom door, opens inward
 box(2,1.71,2.8,1.75,0,2.05,'woodDark',gSwing);sweep(2,1.75,0);                    // bathroom door, opens into the hall
 box(2.02,.1,2.3,.85,0,.45,'wood',gSwing);box(2.02,.1,2.3,.85,.45,.5,'accent',gSwing);   // shoe bench fits only with a swing door
-box(1.23,2.5,2.04,2.535,0,2.05,'woodDark',gSlide);box(1.2,2.5,2.85,2.53,2.07,2.11,'black',gSlide);
-box(2,.13,2.035,.94,0,2.05,'woodDark',gSlide);box(2,.13,2.03,1.75,2.07,2.11,'black',gSlide);
+const doorBed=new THREE.Group(),doorBath=new THREE.Group();gSlide.add(doorBed,doorBath);   // shown slid open; each moves to close
+box(1.23,2.5,2.04,2.535,0,2.05,'woodDark',doorBed);box(1.2,2.5,2.85,2.53,2.07,2.11,'black',gSlide);
+box(2,.13,2.035,.94,0,2.05,'woodDark',doorBath);box(2,.13,2.03,1.75,2.07,2.11,'black',gSlide);
 gSwing.visible=false;
-box(1.94,2.535,1.965,2.56,.88,1.22,'metal',gSlide);box(2.035,.2,2.06,.225,.88,1.22,'metal',gSlide);   // pull handles
+box(1.94,2.535,1.965,2.56,.88,1.22,'metal',doorBed);box(2.035,.2,2.06,.225,.88,1.22,'metal',doorBath);   // pull handles
 
 /* ---------- kitchen ---------- */
 box(3.87,.02,4.47,.67,0,1.9,'metal');
@@ -811,10 +837,10 @@ const dressG=new THREE.Group();root.add(dressG);
 function curtain(x0,x1,z){const w=x1-x0,g=new THREE.PlaneGeometry(w,2.3,40,1),p=g.attributes.position;
   for(let i=0;i<p.count;i++)p.setZ(i,.025*Math.sin((p.getX(i)/w+.5)*Math.PI*8));
   g.computeVertexNormals();const uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*w*1.8,uv.getY(i)*2.3);
-  mesh(g,'curtain',(x0+x1)/2,1.2,z,dressG).castShadow=false;}
+  const m=mesh(g,'curtain',(x0+x1)/2,1.2,z,dressG);m.castShadow=false;return m;}
 function rod(x0,x1,z){box(x0,z-.012,x1,z+.012,2.36,2.385,'black',dressG);}
-curtain(.36,.68,6.69);curtain(2.22,2.46,6.71);rod(.32,2.5,6.7);
-curtain(3.08,3.44,6.67);curtain(5.56,5.92,6.67);rod(3.04,5.96,6.67);
+const curtainsBed=[curtain(.36,.68,6.69),curtain(2.22,2.46,6.71)],curtainsLiving=[curtain(3.08,3.44,6.67),curtain(5.56,5.92,6.67)];
+rod(.32,2.5,6.7);rod(3.04,5.96,6.67);
 // a border woven into the rug
 [[-.76,-.82,.76,-.79],[-.76,.79,.76,.82],[-.76,-.79,-.73,.79],[.73,-.79,.76,.79]].forEach(q=>box(q[0],q[1],q[2],q[3],.0075,.009,'throw',rugOld,true));
 function book(x0,z0,x1,z1,y,color,par){box(x0,z0,x1,z1,y,y+.028,paint(color),par);box(x0+.008,z0+.006,x1+.001,z1-.006,y+.004,y+.024,'white',par,true);}
@@ -911,7 +937,7 @@ const ptrs=new Map();let lastPinch=0,lastMid=null;
 function pan(dx,dy){const k=cam.d*.0012;const r=new THREE.Vector3(Math.cos(cam.az),0,-Math.sin(cam.az));const f=new THREE.Vector3(Math.sin(cam.az),0,Math.cos(cam.az));
   cam.t.addScaledVector(r,-dx*k).addScaledVector(f,-dy*k);cam.t.x=Math.max(-2,Math.min(8,cam.t.x));cam.t.z=Math.max(-2,Math.min(10,cam.t.z));}
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
-canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY,b:e.button,s:e.shiftKey});tween=null;lastPinch=0;lastMid=null;});
+canvas.addEventListener('pointerdown',e=>{if(document.pointerLockElement===canvas)return;canvas.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY,b:e.button,s:e.shiftKey});tween=null;lastPinch=0;lastMid=null;});
 canvas.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
   if(mode!=='orbit'){if(mode==='walk'){walk.yaw+=dx*.0045;walk.pit=Math.max(-1.2,Math.min(1.2,walk.pit+dy*.0035));}return;}
   if(ptrs.size===1){if(p.b===2||p.s)pan(dx,dy);else{cam.az-=dx*.006;cam.el=Math.max(.08,Math.min(1.555,cam.el+dy*.005));}}
@@ -1061,8 +1087,16 @@ const ceilG=new THREE.Group();ceilG.visible=false;scene.add(ceilG);
 mat('ceil',{color:'#f6f6f4',roughness:.95});
 mat('ceilLight',{color:'#fffaf0',emissive:'#ffe2a8',emissiveIntensity:.25,roughness:.5});
 box(-.2,-.2,6.2,6.95,H,H+.1,'ceil',ceilG);
-[[2.9,1.2],[4.9,1.2],[4.5,3.5],[4.5,5.6],[1.4,3.6],[1.4,5.5],[.95,1.2]].forEach(p=>{const d=cyl(p[0],p[1],.13,H-.035,H,'ceilLight',ceilG);d.castShadow=false;});
+// ceiling discs, each belonging to a room: 0 hall, 1 kitchen, 2 living, 3 bedroom, 4 bathroom
+const discs=[[2.9,1.2,0],[4.9,1.2,1],[4.5,3.5,2],[4.5,5.6,2],[1.4,3.6,3],[1.4,5.5,3],[.95,1.2,4]].map(p=>{
+  const d=cyl(p[0],p[1],.13,H-.035,H,'ceilLight',ceilG);d.castShadow=false;d.material=M.ceilLight.clone();return{mesh:d,room:p[2]};});
 const LAMPS=[[2.9,1.2],[4.9,1.2],[4.5,4.4],[1.4,4.5],[.95,1.2]].map(p=>{const l=new THREE.PointLight(0xffd9a0,0,6.5,1.4);l.position.set(p[0],2.2,p[1]);scene.add(l);return l;});
+const ROOMS=['hall','kitchen','living room','bedroom','bathroom'];
+const lights={switched:ROOMS.map(()=>null),night:0};   // null: the room follows the time of day
+const lit=i=>lights.switched[i]===null?lights.night>.05:lights.switched[i];
+function lightRooms(){const n=lights.night;
+  LAMPS.forEach((l,i)=>{const sw=lights.switched[i];l.intensity=sw===null?.95*n:sw?.4+.55*n:0;});
+  discs.forEach(d=>{d.mesh.material.emissiveIntensity=lit(d.room)?(lights.switched[d.room]?.9+1.8*n:.25+2.4*n):.06;});}
 
 /* view from the windows: an invented skyline with mountains behind it, only drawn while inside */
 const viewG=new THREE.Group();viewG.visible=false;scene.add(viewG);
@@ -1133,10 +1167,10 @@ function applyTod(){
   tmpC.copy(C_DUSK).lerp(new THREE.Color(STYLES[current].bg),clamp01(el*3));
   scene.background=new THREE.Color().copy(C_NIGHT).lerp(tmpC,dl);
   const night=sstep((.7-dl)/.7);
-  LAMPS.forEach(l=>{l.intensity=.95*night;});
+  lights.night=night;lightRooms();
   todBase.dl=dl;if(realActive)envIntensity();
   paintView(dl,el,night);
-  M.lamp.emissiveIntensity=.9+1.4*night;M.ceilLight.emissiveIntensity=.25+2.4*night;
+  M.lamp.emissiveIntensity=.9+1.4*night;
   el$('todO').textContent=fmtTime(h)+' · '+phaseName(h);
   syncCeil();
 }
@@ -1185,15 +1219,22 @@ function walkStep(dt){
   let f=kd.w-kd.s-joy.y,s=kd.d-kd.a+joy.x;const m=Math.hypot(f,s);if(m>1){f/=m;s/=m;}
   const v=(kd.run?2.6:1.5)*dt,sy=Math.sin(walk.yaw),cy=Math.cos(walk.yaw);
   const dx=(sy*f-cy*s)*v,dz=(cy*f+sy*s)*v;
-  if(dx&&!blocked(walk.x+dx,walk.z))walk.x+=dx;
-  if(dz&&!blocked(walk.x,walk.z+dz))walk.z+=dz;
-  applyPose({x:walk.x,y:1.55,z:walk.z,yaw:walk.yaw,pit:walk.pit,fov:72});
+  if((f||s)&&seat.thing)stand();
+  const px=walk.x,pz=walk.z;
+  if(!seat.thing&&seat.k===0){
+    if(dx&&!blocked(walk.x+dx,walk.z))walk.x+=dx;
+    if(dz&&!blocked(walk.x,walk.z+dz))walk.z+=dz;
+  }
+  playStep(dt,Math.hypot(walk.x-px,walk.z-pz));
+  applyPose(eyePose());
   drawMini(walk.x,walk.z,walk.yaw);
 }
-const KM={KeyW:'w',ArrowUp:'w',KeyS:'s',ArrowDown:'s',KeyA:'a',KeyD:'d',ArrowLeft:'l',ArrowRight:'r',KeyQ:'l',KeyE:'r'};
+const KM={KeyW:'w',ArrowUp:'w',KeyS:'s',ArrowDown:'s',KeyA:'a',KeyD:'d',ArrowLeft:'l',ArrowRight:'r'};
 window.addEventListener('keydown',e=>{
-  if(e.code==='Escape'&&uiMode!=='orbit'){enterOrbit();return;}
-  if(mode!=='walk')return;const k=KM[e.code];if(!k)return;
+  if(e.code==='Escape'&&uiMode!=='orbit'){if(document.pointerLockElement===canvas)document.exitPointerLock();else enterOrbit();return;}
+  if(mode!=='walk')return;
+  if(e.code==='KeyE'){if(!e.repeat)use();e.preventDefault();return;}
+  const k=KM[e.code];if(!k)return;
   if(e.target&&e.target.tagName==='INPUT'&&e.code.indexOf('Arrow')===0)return;
   kd[k]=1;kd.run=e.shiftKey?1:0;e.preventDefault();});
 window.addEventListener('keyup',e=>{const k=KM[e.code];if(k)kd[k]=0;kd.run=e.shiftKey?1:0;});
@@ -1270,10 +1311,12 @@ function sched(){if(!AC)return;while(nextT<AC.currentTime+1.2){
   if(i===0)ch.forEach(n=>tone('triangle',mtof(n),nextT,5.4,.09,1.3));
   if(i%2===0||i===5)tone('sine',mtof(ch[ARP[i]]+12),nextT,1.1,.16,.015);
   nextT+=.6;stepN++;}}
-function musicStart(){try{
-  if(!AC){const C=window.AudioContext||window.webkitAudioContext;if(!C)return;AC=new C();master=AC.createGain();master.gain.value=0;
+function audioReady(){
+  if(!AC){const C=window.AudioContext||window.webkitAudioContext;if(!C)return false;AC=new C();master=AC.createGain();master.gain.value=0;
     const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=1600;master.connect(lp);lp.connect(AC.destination);}
-  if(AC.state==='suspended')AC.resume();
+  if(AC.state==='suspended')AC.resume();return true;}
+function musicStart(){try{
+  if(!audioReady())return;
   master.gain.cancelScheduledValues(AC.currentTime);master.gain.setTargetAtTime(musicOn?.7:0,AC.currentTime,.8);
   nextT=AC.currentTime+.1;stepN=0;clearInterval(musicTimer);musicTimer=setInterval(sched,300);sched();}catch(e){}}
 function musicStop(){try{if(!AC)return;master.gain.cancelScheduledValues(AC.currentTime);master.gain.setTargetAtTime(0,AC.currentTime,.4);
@@ -1286,11 +1329,11 @@ const hintEl=el$('hint'),HINT_ORBIT=hintEl.textContent,coarse=window.matchMedia&
 function ui(){stage.dataset.mode=uiMode;
   el$('bDoll').setAttribute('aria-pressed',uiMode==='orbit');el$('bWalk').setAttribute('aria-pressed',uiMode==='walk');
   el$('bTour').setAttribute('aria-pressed',uiMode==='tour');el$('bTour').textContent=uiMode==='tour'?'Stop tour':'Start tour';
-  hintEl.textContent=uiMode==='walk'?(coarse?'Left stick to move · drag to look':'W A S D or arrows to move · Shift to run · drag to look · Esc to leave'):HINT_ORBIT;}
+  hintEl.textContent=uiMode==='walk'?(coarse?'Left stick to move · drag to look · tap the button to use':'Click or drag to look · W A S D move · E use · Shift run · Esc frees the mouse'):HINT_ORBIT;}
 function hideWelcome(){el$('welcome').hidden=true;}
 function stopTour(){musicStop();curCh=-1;tourPaused=false;bPause.textContent='Pause';}
 function enterOrbit(v){
-  v=v||'over';stopTour();uiMode='orbit';ui();joy.x=joy.y=0;for(const k in kd)kd[k]=0;
+  v=v||'over';leavePlay();stopTour();uiMode='orbit';ui();joy.x=joy.y=0;for(const k in kd)kd[k]=0;
   const a=VIEWS[v];flyTo(orbitPose(a),1.5,()=>{cam.az=a.az;cam.el=a.el;cam.d=a.d;cam.t.set(a.t[0],a.t[1],a.t[2]);tween=null;mode='orbit';restoreOutside();place();});
 }
 function enterWalk(){
@@ -1302,7 +1345,7 @@ function enterWalk(){
 }
 function startTour(quick){
   hideWelcome();if(uiMode==='tour'&&!quick){enterOrbit();return;}
-  prepInside();buildColliders();uiMode='tour';ui();tourR=0;tourPaused=false;curCh=-1;bPause.textContent='Pause';setChapter(0);musicStart();
+  leavePlay();resetPlay();prepInside();buildColliders();uiMode='tour';ui();tourR=0;tourPaused=false;curCh=-1;bPause.textContent='Pause';setChapter(0);musicStart();
   flyTo(tourPose(0),1.5,()=>{mode='tour';});
 }
 function stepMode(now){
@@ -1367,6 +1410,154 @@ todReady=true;setTod(13);ui();setReal();
 // walking rebuilds the contact shadows every second; the dollhouse rebuilds them after a panel change
 document.querySelector('aside').addEventListener('click',()=>{if(realActive)buildColliders();});
 
+/* ---------- play: things you can use while walking ---------- */
+const V=(x,y,z)=>new THREE.Vector3(x,y,z),points=list=>list.map(p=>V(p[0],p[1],p[2]));
+const calm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// sounds, made with code; the Sound button mutes them along with the music
+let hiss=null;
+function rush(filter,freq,dur,gain,endFreq){
+  if(!musicOn||!audioReady())return null;
+  if(!hiss){hiss=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);const d=hiss.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;}
+  const src=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain(),t=AC.currentTime;src.buffer=hiss;src.loop=true;
+  f.type=filter;f.frequency.setValueAtTime(freq,t);if(endFreq)f.frequency.exponentialRampToValueAtTime(endFreq,t+dur);
+  g.gain.setValueAtTime(gain,t);src.connect(f);f.connect(g);g.connect(AC.destination);src.start(t);
+  if(dur){g.gain.exponentialRampToValueAtTime(.001,t+dur);src.stop(t+dur+.05);}
+  return{src:src,gain:g};
+}
+function beep(freq,dur,gain,delay){
+  if(!musicOn||!audioReady())return;const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime+(delay||0);
+  o.frequency.value=freq;g.gain.setValueAtTime(gain,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+dur);
+}
+const SOUND={click:()=>beep(1500,.04,.12),slide:()=>rush('bandpass',600,.4,.16),swish:()=>rush('highpass',2500,.45,.06),
+  step:()=>rush('lowpass',260,.09,.22),flush:()=>rush('lowpass',1800,2.6,.3,180),done:()=>{beep(880,.25,.1);beep(1320,.4,.1,.12);}};
+
+// running water and steam
+function water(x,top,z,bottom){const m=new THREE.Mesh(new THREE.CylinderGeometry(.009,.012,top-bottom,8),
+  new THREE.MeshBasicMaterial({color:'#a6d8ff',transparent:true,opacity:.85,depthWrite:false}));m.position.set(x,(top+bottom)/2,z);m.visible=false;root.add(m);return m;}
+const steam=[0,1,2,3,4].map(()=>{const m=new THREE.Mesh(new THREE.SphereGeometry(.03,10,8),new THREE.MeshBasicMaterial({color:'#ffffff',transparent:true,opacity:0,depthWrite:false}));m.visible=false;root.add(m);return m;});
+const kettle={left:0,sound:null};
+
+const GOALS=[['door','Close a door'],['light','Flip a light switch'],['screen','Turn off a screen'],['curtain','Draw the curtains'],
+  ['tap','Run a tap'],['kettle','Boil the kettle'],['sofa','Sit on the sofa'],['bed','Lie on the bed']];
+const done=new Set();
+const goalEls={};
+GOALS.forEach(g=>{const li=document.createElement('li');li.textContent=g[1];el$('goals').querySelector('ul').appendChild(li);goalEls[g[0]]=li;});
+el$('goals').open=window.innerWidth>820;
+function score(){el$('goals').querySelector('summary span').textContent=done.size+'/'+GOALS.length;}
+let toastTimer=0;
+function toast(text){const t=el$('toast');t.textContent=text;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2600);}
+function achieve(key){if(!key||done.has(key))return;done.add(key);goalEls[key].className='done';score();SOUND.done();
+  if(done.size===GOALS.length)toast('You have tried everything. Welcome home!');}
+
+/* everything usable, in one table. toggle: flips and eases between two states. once: does something. seat: sit or lie down. */
+const THINGS=[];
+const thing=(kind,o)=>THINGS.push(Object.assign({kind:kind,on:false,t:0,when:()=>true},o));
+function slidingDoor(group,axis,openAt,shutAt,shut){
+  thing('toggle',{goal:'door',sound:'slide',shut:shut,when:()=>gSlide.visible,at:function(){return points(this.on?shutAt:openAt.concat(shutAt));},   // looking into the open doorway closes it too
+    label:on=>on?'Open the door':'Close the door',apply:t=>{group.position[axis]=.81*t;}});
+}
+slidingDoor(doorBed,'x',[[1.95,1.05,2.55],[2.1,1.1,2.45]],[[2.45,1.1,2.52],[2.76,1.05,2.56]],[2.04,2.85,2.5,2.535]);
+slidingDoor(doorBath,'z',[[2.05,1.05,.21],[1.97,1.1,1.02]],[[2.02,1.1,1.35],[2.06,1.05,1.01]],[2,2.035,.94,1.75]);
+[[2.21,1.1,.03],[3.72,1.1,.85],[3.03,1.1,2.62],[2.87,1.1,2.68],[2.03,1.1,1.9]].forEach((at,i)=>thing('once',{goal:'light',at:()=>points([at]),
+  label:()=>(lit(i)?'Turn off':'Turn on')+' the '+ROOMS[i]+' light',run:()=>{lights.switched[i]=!lit(i);lightRooms();SOUND.click();}}));
+thing('toggle',{goal:'screen',sound:'click',when:()=>gTvStand.visible||gTvWall.visible||gTvCorner.visible,
+  at:()=>points(gTvCorner.visible?[[5.3,1.15,6]]:gTvWall.visible?[[5.9,1.35,5.1+gTvWall.position.z]]:[[5.82,1.15,4.7],[5.82,1.15,5.1],[5.82,1.15,5.5]]),
+  label:on=>on?'Turn on the TV':'Turn off the TV',apply:t=>{M.tv.emissiveIntensity=.95*(1-t);}});
+thing('toggle',{goal:'screen',sound:'click',when:()=>deskG.visible,at:()=>points([[2.7,1.05,5.76],[2.7,1.05,6.37]]),
+  label:on=>on?'Wake the computer':'Sleep the computer',apply:t=>{M.screen.emissiveIntensity=.95*(1-t);}});
+// curtains start gathered at the sides; drawn, the two halves meet in the middle
+function drapes(pair,left,right,anchors){
+  const home=pair.map(m=>({x:m.position.x,w:m.geometry.parameters.width})),mid=(left+right)/2,shut=[[left,mid+.03],[mid-.03,right]];
+  thing('toggle',{goal:'curtain',sound:'swish',at:()=>points(anchors),label:on=>on?'Open the curtains':'Draw the curtains',
+    apply:t=>pair.forEach((m,i)=>{const w=shut[i][1]-shut[i][0];m.scale.x=1+(w/home[i].w-1)*t;m.position.x=home[i].x+((shut[i][0]+shut[i][1])/2-home[i].x)*t;m.castShadow=t>.5;})});
+}
+drapes(curtainsBed,.4,2.46,[[.52,1.3,6.66],[1.45,1.4,6.68],[2.34,1.3,6.68]]);
+drapes(curtainsLiving,3.1,5.9,[[3.26,1.3,6.63],[4.5,1.4,6.63],[5.74,1.3,6.63]]);
+function faucet(at,stream,when){thing('toggle',{goal:'tap',sound:'click',when:when,at:()=>points([at]),label:on=>on?'Turn off the tap':'Turn on the tap',
+  apply:t=>{stream.visible=t>.3;},flip:function(on){if(this.flow){this.flow.src.stop();this.flow=null;}if(on)this.flow=rush('highpass',1400,0,.05);}});}
+faucet([4.56,1.1,1.7],water(4.56,1.1,1.755,.91),()=>gLong.visible);
+faucet([.635,1.02,2.22],water(.635,1.06,2.19,.9),()=>true);
+thing('once',{goal:'kettle',at:()=>points([[5.75,1.02,.28]]),when:()=>kettle.left<=0,label:()=>'Boil the kettle',
+  run:()=>{kettle.left=7;SOUND.click();kettle.sound=rush('lowpass',500,7,.02,900);
+    if(kettle.sound)kettle.sound.gain.gain.linearRampToValueAtTime(.16,AC.currentTime+6.5);}});
+thing('once',{at:()=>points([[1.4,.82,.14],[1.4,.45,.45]]),when:()=>gRound.visible||gNeo.visible,label:()=>'Flush',run:()=>SOUND.flush()});
+function seatAt(goal,label,anchors,pose,when){thing('seat',{goal:goal,when:when,at:()=>points(anchors),label:()=>label,pose:pose});}
+seatAt('sofa','Sit on the sofa',[[3.6,.55,4.35],[3.6,.55,4.95],[3.6,.55,5.45]],{x:3.55,y:1.08,z:4.85,yaw:Math.PI/2,pit:-.06},()=>gSofaOld.visible);
+seatAt('bed','Lie on the bed',[[1.7,.62,3.37],[1.05,.64,3.37],[1.7,.62,3.95]],{x:.42,y:.98,z:3.37,yaw:Math.PI/2,pit:.12},()=>gB.visible);
+seatAt(null,'Sit at the desk',[[1.8,.75,6.05],[1.95,1.1,6.05]],{x:1.82,y:1.18,z:6.05,yaw:Math.PI/2,pit:-.16},()=>deskG.visible&&deskChair.visible);
+seatAt(null,'Sit at the bar',[[4.3,.65,2.28],[4.85,.65,2.28],[5.4,.65,2.28]],{x:4.85,y:1.2,z:2.32,yaw:Math.PI,pit:-.25},()=>gLong.visible);
+
+// standing or sitting: walk.x and walk.z stay where you stood, so getting up returns you there
+const seat={thing:null,last:null,k:0};
+function sit(t){seat.thing=seat.last=t;walk.yaw=t.pose.yaw;walk.pit=t.pose.pit;achieve(t.goal);SOUND.swish();}
+function stand(){seat.thing=null;walk.pit=-.05;}
+let bob=0;
+function eyePose(){
+  const k=sstep(seat.k),to=seat.last?seat.last.pose:walk,rise=calm?0:.022*Math.abs(Math.sin(bob));
+  return{x:walk.x+((seat.last?to.x:walk.x)-walk.x)*k,y:1.55+rise+((seat.last?to.y:1.55)-1.55-rise)*k,z:walk.z+((seat.last?to.z:walk.z)-walk.z)*k,yaw:walk.yaw,pit:walk.pit,fov:72};
+}
+
+// the thing under the crosshair: close enough, near the middle of the view, and not behind a wall
+const ray=new THREE.Raycaster(),look=new THREE.Vector3(),dir=new THREE.Vector3();
+function aimed(){
+  if(mode!=='walk')return null;
+  camera.getWorldDirection(look);
+  const reach=seat.thing?3.6:1.9,solid=wallG.children.filter(c=>c.material!==M.glass);
+  let best=null,bestScore=0;
+  for(const t of THINGS){if(t===seat.thing||!t.when())continue;
+    for(const p of t.at()){
+      dir.subVectors(p,camera.position);const d=dir.length();if(d>reach)continue;dir.divideScalar(d);
+      const aim=dir.dot(look),sc=aim-d*.02;if(aim<.94||sc<=bestScore)continue;
+      ray.set(camera.position,dir);ray.far=Math.max(0,d-.08);if(ray.intersectObjects(solid).length)continue;
+      best=t;bestScore=sc;}}
+  return best;
+}
+function use(){
+  if(mode!=='walk')return;const t=aimed();
+  if(!t){if(seat.thing)stand();return;}
+  if(t.kind==='seat'){sit(t);return;}
+  if(t.kind==='once'){t.run();achieve(t.goal);return;}
+  const c=t.shut;
+  if(c&&!t.on&&walk.x>c[0]-.22&&walk.x<c[1]+.22&&walk.z>c[2]-.22&&walk.z<c[3]+.22){toast('Step out of the doorway first');return;}
+  t.on=!t.on;if(t.flip)t.flip(t.on);SOUND[t.sound]();
+  if(t.on)achieve(t.goal);
+}
+function playStep(dt,moved){
+  seat.k=clamp01(seat.k+(seat.thing?dt:-dt)/.5);if(!seat.thing&&seat.k===0)seat.last=null;
+  if(moved>0){const before=Math.floor(bob/Math.PI);bob+=moved*Math.PI/.7;if(Math.floor(bob/Math.PI)!==before)SOUND.step();}else bob=0;
+  for(const t of THINGS){if(t.kind!=='toggle')continue;const goal=t.on?1:0;if(t.t===goal)continue;
+    t.t=goal>t.t?Math.min(goal,t.t+dt/.4):Math.max(goal,t.t-dt/.4);t.apply(sstep(t.t));if(t.t===goal)buildColliders();}
+  if(kettle.left>0){kettle.left-=dt;
+    steam.forEach((m,i)=>{const u=((7-kettle.left)*.7+i/steam.length)%1;m.visible=kettle.left>0&&kettle.left<5;m.position.set(5.75+Math.sin(i*2.1+u*4)*.03,1.1+u*.35,.28);m.scale.setScalar(.5+u);m.material.opacity=.45*(1-u);});
+    if(kettle.left<=0){SOUND.click();toast('The kettle has boiled');}}
+  const t=aimed(),button=el$('use'),text=t?t.label(t.on):seat.thing?'Stand up':'';
+  if(button.lastChild.textContent!==text)button.lastChild.textContent=text;
+  button.classList.toggle('show',!!text);el$('aim').classList.toggle('hot',!!t);
+}
+// leaving walk mode: stand up, finish anything half-moved, stop what makes noise
+function leavePlay(){
+  seat.thing=seat.last=null;seat.k=0;
+  THINGS.forEach(t=>{if(t.kind!=='toggle')return;if(t.flip&&t.on){t.on=false;t.flip(false);}t.t=t.on?1:0;t.apply(t.t);});
+  kettle.left=0;steam.forEach(m=>{m.visible=false;});if(kettle.sound){kettle.sound.src.stop();kettle.sound=null;}
+  if(document.pointerLockElement===canvas)document.exitPointerLock();
+}
+// the tour walks through the doorways, so it starts from an untouched flat
+function resetPlay(){THINGS.forEach(t=>{if(t.kind==='toggle'){t.on=false;t.t=0;t.apply(0);}});lights.switched.fill(null);lightRooms();}
+score();
+
+// mouse look, as in a game: click to take the mouse, click again to use
+canvas.addEventListener('pointerdown',e=>{
+  if(mode!=='walk'||e.pointerType!=='mouse'||e.button!==0)return;
+  if(document.pointerLockElement===canvas){use();return;}
+  try{const r=canvas.requestPointerLock();if(r&&r.catch)r.catch(()=>{});}catch(err){}
+});
+document.addEventListener('mousemove',e=>{
+  if(mode!=='walk'||document.pointerLockElement!==canvas)return;
+  walk.yaw-=e.movementX*.0023;walk.pit=Math.max(-1.2,Math.min(1.2,walk.pit-e.movementY*.0023));
+});
+el$('use').addEventListener('click',e=>{use();e.currentTarget.blur();});
+
 /* ---------- loop ---------- */
 function resize(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
 window.addEventListener('resize',resize);if(window.ResizeObserver)new ResizeObserver(resize).observe(stage);resize();
@@ -1384,7 +1575,7 @@ function frame(now){
   renderer.render(scene,camera);requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__apt={setTvPos,go,setKStyle,setKBar,setKSofa,setTV,setTable,setStyle,setBed,setLayout,setParty,setCorner,setKitchen,set(w,d){wet=w;door=d;setBath();},cam,VIEWS,setReal,get real(){return realActive;},get mode(){return mode;},setTod,enterWalk,startTour,enterOrbit,tourSeek,walk,kd,scene,camera,get colliders(){return colliders;},buildColliders,renderer};
+window.__apt={use,aimed,done,seat,THINGS,setTvPos,go,setKStyle,setKBar,setKSofa,setTV,setTable,setStyle,setBed,setLayout,setParty,setCorner,setKitchen,set(w,d){wet=w;door=d;setBath();},cam,VIEWS,setReal,get real(){return realActive;},get mode(){return mode;},setTod,enterWalk,startTour,enterOrbit,tourSeek,walk,kd,scene,camera,get colliders(){return colliders;},buildColliders,renderer};
 })();
 </script>
 </body>
