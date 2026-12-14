@@ -1,6 +1,6 @@
 /* Buyant-Od, unit C, 40.52 m². Everything that belongs to this one flat; viewer.js draws and plays it.
    Metres, x 0..w runs west to east and z 0..d runs north to south. */
-window.FLAT={
+(window.FLATS=window.FLATS||{}).c={
   title:'Buyant-Od 40.52 m² Interior',
   card:{
     wk:'Buyant-Od · unit C',
@@ -49,6 +49,7 @@ panel:`
   <header>
     <h1>Buyant-Od, unit C <span>40.52 m²</span></h1>
     <p class="sub">One-bedroom layout for one person, with room for a partner and friends.</p>
+    <p class="sub"><a href="?flat=a">See flat A, 57.38 m²</a></p>
   </header>
 
   <section>

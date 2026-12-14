@@ -1,6 +1,6 @@
-/* The shared viewer. It draws whatever window.FLAT describes: dollhouse, walk mode, guided tour and things to use. */
+/* The shared viewer. It draws the flat named by ?flat= in window.FLATS: dollhouse, walk mode, guided tour and things to use. */
 (function(){
-const FLAT=window.FLAT,{w:W,d:D,h:H}=FLAT.size,[CX,CZ]=FLAT.center;
+const FLAT=window.FLATS[new URLSearchParams(location.search).get('flat')]||window.FLATS.c,{w:W,d:D,h:H}=FLAT.size,[CX,CZ]=FLAT.center;
 document.title=FLAT.title;
 document.querySelector('aside').innerHTML=FLAT.panel;
 Object.keys(FLAT.card).forEach(k=>{document.querySelector('#welcome .'+k).textContent=FLAT.card[k];});
@@ -197,14 +197,16 @@ function buildWalls(){
 function walls(list,shown){WALLS=list;wallShown=shown;root.add(wallG);buildWalls();}
 
 /* ---------- lived-in things ---------- */
-// hangings on the south side, hidden along with the south wall
-const dressG=new THREE.Group();
-function curtain(x0,x1,z){const w=x1-x0,g=new THREE.PlaneGeometry(w,2.3,40,1),p=g.attributes.position;
+// hangings on the south or east side, hidden along with that wall
+const dressG=new THREE.Group(),dressE=new THREE.Group();
+function curtain(x0,x1,at,side){const w=x1-x0,g0=side==='E'?dressE:dressG,g=new THREE.PlaneGeometry(w,2.3,40,1),p=g.attributes.position;
   for(let i=0;i<p.count;i++)p.setZ(i,.025*Math.sin((p.getX(i)/w+.5)*Math.PI*8));
   g.computeVertexNormals();const uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*w*1.8,uv.getY(i)*2.3);
-  if(!dressG.parent)root.add(dressG);
-  const m=mesh(g,'curtain',(x0+x1)/2,1.2,z,dressG);m.castShadow=false;return m;}
-function rod(x0,x1,z){box(x0,z-.012,x1,z+.012,2.36,2.385,'black',dressG);}
+  if(!g0.parent)root.add(g0);
+  const m=mesh(g,'curtain',(x0+x1)/2,1.2,at,g0);m.castShadow=false;
+  if(side==='E'){m.position.set(at,1.2,(x0+x1)/2);m.rotation.y=-Math.PI/2;}
+  return m;}
+function rod(x0,x1,at,side){if(side==='E')box(at-.012,x0,at+.012,x1,2.36,2.385,'black',dressE);else box(x0,at-.012,x1,at+.012,2.36,2.385,'black',dressG);}
 function book(x0,z0,x1,z1,y,color,par){box(x0,z0,x1,z1,y,y+.028,paint(color),par);box(x0+.008,z0+.006,x1+.001,z1-.006,y+.004,y+.024,'white',par,true);}
 function cup(x,y,z,color,par){const m=paint(color,.35);mesh(new THREE.CylinderGeometry(.04,.034,.09,18,1,true),m,x,y+.045,z,par).material.side=THREE.DoubleSide;
   mesh(new THREE.CircleGeometry(.036,18),paint('#3b2416',.3),x,y+.075,z,par).rotation.x=-Math.PI/2;
@@ -265,20 +267,20 @@ let current='mono';
 const sEl=document.getElementById('styles');
 Object.keys(STYLES).forEach(k=>{const s=STYLES[k];const b=document.createElement('button');b.dataset.s=k;
   b.innerHTML='<span class="sw">'+['wall','floor','sofa','accent'].map(c=>'<i style="background:'+s[c]+'"></i>').join('')+'</span><span>'+s.name+'<small>'+s.tag+'</small></span>';
-  b.addEventListener('click',()=>setStyle(k));sEl.appendChild(b);});
+  b.addEventListener('click',()=>setStyle(k));if(sEl)sEl.appendChild(b);});
 function setStyle(k){current=k;const s=STYLES[k];
   ['floor','tile','wall','wood','woodDark','sofa','rug','fabric','accent','counter','cabinet'].forEach(n=>M[n].color.set(s[n]));
   M.led.emissive.set(s.led);M.led.color.set(s.led);
   scene.background=new THREE.Color(s.bg);sun.intensity=s.sun;hemi.intensity=k==='dark'?.5:.5;if(todReady)applyTod();
-  document.getElementById('desc').textContent=s.desc;
-  sEl.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===k));}
+  if(sEl){document.getElementById('desc').textContent=s.desc;
+    sEl.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===k));}}
 document.getElementById('views').addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(b.dataset.v);});
-const bW=document.getElementById('bWalls'),bL=document.getElementById('bLabels');
+const bW=document.getElementById('bWalls')||document.createElement('button'),bL=document.getElementById('bLabels');
 bW.addEventListener('click',()=>{fullWalls=!fullWalls;bW.setAttribute('aria-pressed',fullWalls);buildWalls();});
 bL.addEventListener('click',()=>{labelG.visible=!labelG.visible;bL.setAttribute('aria-pressed',labelG.visible);});
 
 /* ---------- the flat ---------- */
-const flat=FLAT.build({M,mat,root,box,cyl,legs,figure,mesh,paint,plant,mirror,gamingChair,wc,tap,chair,fit,plate,walls,buildWalls,label,dressG,curtain,rod,book,cup,lathe,bowl,artwork,framed});
+const flat=FLAT.build({M,mat,canvasTex,root,box,cyl,legs,figure,mesh,paint,plant,mirror,gamingChair,wc,tap,chair,fit,plate,walls,buildWalls,label,dressG,curtain,rod,book,cup,lathe,bowl,artwork,framed});
 setStyle(current);
 
 /* ---------- walk inside, time of day, guided tour ---------- */
@@ -453,9 +455,11 @@ window.addEventListener('blur',()=>{for(const k in kd)kd[k]=0;joy.x=joy.y=0;});
 
 /* mini plan */
 const mini=el$('mini'),mg=mini.getContext('2d');
-mini.width=Math.ceil(W*18+16);mini.height=Math.ceil(D*18+16);
+const MINI=Math.min(18,140/Math.max(W,D));   // pixels per metre
+mini.width=Math.ceil(W*MINI+16);mini.height=Math.ceil(D*MINI+16);
+mini.style.width=mini.width+'px';mini.style.height=mini.height+'px';
 function drawMini(px,pz,yaw){
-  const S=18,ox=8,oz=8;mg.clearRect(0,0,mini.width,mini.height);
+  const S=MINI,ox=8,oz=8;mg.clearRect(0,0,mini.width,mini.height);
   mg.fillStyle='rgba(15,26,43,.84)';mg.fillRect(0,0,mini.width,mini.height);
   mg.fillStyle='#2b3f5e';mg.fillRect(ox,oz,W*S,D*S);
   WALLS.forEach(w=>{if(!wallShown(w))return;
@@ -652,13 +656,18 @@ function slidingDoor(group,axis,travel,when,openAt,shutAt,shut){
   thing('toggle',{goal:'door',sound:'slide',shut:shut,when:when,at:function(){return points(this.on?shutAt:openAt.concat(shutAt));},   // looking into the open doorway closes it too
     label:on=>on?'Open the door':'Close the door',apply:t=>{group.position[axis]=travel*t;}});
 }
+// a hinged door swings through `square` [x0,x1,z0,z1], so nobody may stand there while it moves either way
+function swingDoor(group,open,shut,square,openAt,shutAt){
+  thing('toggle',{goal:'door',sound:'click',shut:square,swings:true,at:function(){return points(this.on?shutAt:openAt.concat(shutAt));},
+    label:on=>on?'Open the door':'Close the door',apply:t=>{group.rotation.y=open+(shut-open)*t;}});
+}
 function lightSwitches(list){list.forEach((at,i)=>thing('once',{goal:'light',at:()=>points([at]),
   label:()=>(lit(i)?'Turn off':'Turn on')+' the '+ROOMS[i]+' light',run:()=>{lights.switched[i]=!lit(i);lightRooms();SOUND.click();}}));}
 // curtains start gathered at the sides; drawn, the two halves meet in the middle
-function drapes(pair,left,right,anchors){
-  const home=pair.map(m=>({x:m.position.x,w:m.geometry.parameters.width})),mid=(left+right)/2,shut=[[left,mid+.03],[mid-.03,right]];
+function drapes(pair,left,right,anchors,axis='x'){
+  const home=pair.map(m=>({x:m.position[axis],w:m.geometry.parameters.width})),mid=(left+right)/2,shut=[[left,mid+.03],[mid-.03,right]];
   thing('toggle',{goal:'curtain',sound:'swish',at:()=>points(anchors),label:on=>on?'Open the curtains':'Draw the curtains',
-    apply:t=>pair.forEach((m,i)=>{const w=shut[i][1]-shut[i][0];m.scale.x=1+(w/home[i].w-1)*t;m.position.x=home[i].x+((shut[i][0]+shut[i][1])/2-home[i].x)*t;m.castShadow=t>.5;})});
+    apply:t=>pair.forEach((m,i)=>{const w=shut[i][1]-shut[i][0];m.scale.x=1+(w/home[i].w-1)*t;m.position[axis]=home[i].x+((shut[i][0]+shut[i][1])/2-home[i].x)*t;m.castShadow=t>.5;})});
 }
 function faucet(at,stream,when){thing('toggle',{goal:'tap',sound:'click',when:when,at:()=>points([at]),label:on=>on?'Turn off the tap':'Turn on the tap',
   apply:t=>{stream.visible=t>.3;},flip:function(on){if(this.flow){this.flow.src.stop();this.flow=null;}if(on)this.flow=rush('highpass',1400,0,.05);}});}
@@ -668,7 +677,7 @@ function kettleAt(x,top,z){kettle.at=[x,top,z];
       if(kettle.sound)kettle.sound.gain.gain.linearRampToValueAtTime(.16,AC.currentTime+6.5);}});
 }
 function seatAt(goal,label,anchors,pose,when){thing('seat',{goal:goal,when:when,at:()=>points(anchors),label:()=>label,pose:pose});}
-flat.play({thing,points,water,slidingDoor,lightSwitches,drapes,faucet,kettleAt,seatAt,SOUND});
+flat.play({thing,points,water,slidingDoor,swingDoor,lightSwitches,drapes,faucet,kettleAt,seatAt,SOUND});
 
 // standing or sitting: walk.x and walk.z stay where you stood, so getting up returns you there
 const seat={thing:null,last:null,k:0};
@@ -701,7 +710,7 @@ function use(){
   if(t.kind==='seat'){sit(t);return;}
   if(t.kind==='once'){t.run();achieve(t.goal);return;}
   const c=t.shut;
-  if(c&&!t.on&&walk.x>c[0]-.22&&walk.x<c[1]+.22&&walk.z>c[2]-.22&&walk.z<c[3]+.22){toast('Step out of the doorway first');return;}
+  if(c&&(t.swings||!t.on)&&walk.x>c[0]-.22&&walk.x<c[1]+.22&&walk.z>c[2]-.22&&walk.z<c[3]+.22){toast('Step out of the doorway first');return;}
   t.on=!t.on;if(t.flip)t.flip(t.on);SOUND[t.sound]();
   if(t.on)achieve(t.goal);
 }
@@ -751,7 +760,7 @@ function frame(now){
   syncCeil();
   // hide outer walls that stand between the camera and the rooms
   const p=camera.position;
-  dressG.visible=!(fullWalls&&p.z>D);
+  dressG.visible=!(fullWalls&&p.z>D);dressE.visible=!(fullWalls&&p.x>W);
   wallG.children.forEach(w=>{const s=w.userData.side;
     w.visible=!fullWalls||!s||!((s==='N'&&p.z<0)||(s==='S'&&p.z>D)||(s==='W'&&p.x<0)||(s==='E'&&p.x>W));});
   renderer.render(scene,camera);requestAnimationFrame(frame);
