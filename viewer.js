@@ -4,18 +4,82 @@
 const QS=new URLSearchParams(location.search),FKEY=(QS.get('flat')||'c').toLowerCase(),FOUND=Object.prototype.hasOwnProperty.call(window.FLATS,FKEY);
 if(!FOUND)console.warn('No flat called "'+FKEY+'", showing unit C.');
 const FLAT=FOUND?window.FLATS[FKEY]:window.FLATS.c,{w:W,d:D,h:H}=FLAT.size,[CX,CZ]=FLAT.center;
-document.title=FLAT.title;
-document.querySelector('aside').innerHTML=FLAT.panel;
-Object.keys(FLAT.card).forEach(k=>{document.querySelector('#welcome .'+k).textContent=FLAT.card[k];});
+// language: ?lang= first, then the one saved under localStorage 'bair.lang' (set here, or by any page that shares the key). A flat only switches if it has its own words in
+// that language (i18n.<lang> in its file), so a half-translated page never appears; unit C, for one, stays in English.
+const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){}return null;};
+// Only languages that really exist count (own keys, as with ?flat=), so ?lang=constructor or a typo neither wins nor gets saved.
+// The visitor's choice is kept even on a flat that has to stay in English, so their way back and onward keeps it.
+const own=(o,k)=>!!o&&Object.prototype.hasOwnProperty.call(o,k),known=k=>k==='en'||own(window.I18N,k);
+const QL=(QS.get('lang')||'').toLowerCase(),SL=(store('bair.lang')||'').toLowerCase();
+const ASKED=known(QL)?QL:known(SL)?SL:'en',PACK=own(window.I18N,ASKED)?window.I18N[ASKED]:null,LOC=own(FLAT.i18n,ASKED)?FLAT.i18n[ASKED]:null;
+const LANG=ASKED!=='en'&&PACK&&LOC?ASKED:'en',L=LANG==='en'?{}:LOC;
+if(QL&&QL===ASKED)store('bair.lang',ASKED);
+const WORDS=Object.assign({},PACK&&LANG!=='en'?PACK.words:{},L.words);
+// English text in, this page's language out; text with no translation stays English
+function tr(s,vars){if(typeof s!=='string')return s;
+  let o=Object.prototype.hasOwnProperty.call(WORDS,s)?WORDS[s]:LANG!=='en'&&PACK.fix?PACK.fix(s):s;
+  return vars?o.replace(/\{(\w+)\}/g,(m,k)=>vars[k]):o;}
+document.documentElement.lang=LANG;
+document.title=L.title||FLAT.title;
+document.querySelector('aside').innerHTML=L.panel||FLAT.panel;
+// links to other flats carry the visitor's language, which matters when the browser keeps no storage
+document.querySelectorAll('aside a[href^="?flat="]').forEach(a=>{const p=new URLSearchParams(a.getAttribute('href'));if(!p.has('lang'))p.set('lang',ASKED);a.setAttribute('href','?'+p);});
+const CARD=Object.assign({},FLAT.card,L.card);
+// a line with an icon keeps it: the text goes in its span
+Object.keys(CARD).forEach(k=>{const e=document.querySelector('#welcome .'+k);(e.querySelector('span')||e).textContent=CARD[k];});
+// the page's own labels carry data-t; only their first run of text is swapped, so a count or key cap inside stays
+document.querySelectorAll('[data-t]').forEach(e=>{const n=[...e.childNodes].find(c=>c.nodeType===3&&c.nodeValue.trim());
+  if(n)n.nodeValue=n.nodeValue.replace(n.nodeValue.trim(),tr(n.nodeValue.trim()));});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+const ic=k=>'<svg class="i" aria-hidden="true"><use href="#i-'+k+'"/></svg>';
+/* the panel: the flat's own words, set out as the controls redesign draws them. The flat files stay as they are;
+   only the order and the decoration change here, so every word in them shows as written. */
+const aside=document.querySelector('aside');
+(()=>{
+  // top row: the languages this flat has, as a two-part switch, and the button that folds the panel away
+  const top=document.createElement('div');top.className='ptop';
+  const langs=Object.keys(FLAT.i18n||{}).filter(k=>own(window.I18N,k)).concat('en');
+  if(langs.length>1){const nav=document.createElement('nav'),q=k=>{const p=new URLSearchParams(location.search);p.set('lang',k);return '?'+p;};
+    nav.className='langs';nav.setAttribute('aria-label',tr('Language'));
+    nav.innerHTML=langs.map(k=>'<a href="'+q(k)+'" hreflang="'+k+'" lang="'+k+'"'+(k===LANG?' aria-current="true"':'')+'>'+(k==='en'?'English':esc(window.I18N[k].name))+'</a>').join('');
+    top.appendChild(nav);}
+  top.insertAdjacentHTML('beforeend','<button id="bHide" class="ib" data-ui aria-pressed="false" aria-controls="panel" aria-label="'+esc(tr('Hide panel'))+'" title="'+esc(tr('Hide panel'))+'">'+ic('right')+'</button>');
+  aside.prepend(top);
+  // on phones the panel is a sheet: a handle to pull it up, named for the rooms it lists
+  const roomsH=[...aside.querySelectorAll('section')].find(s=>s.querySelector('table'));
+  aside.insertAdjacentHTML('afterbegin','<button class="grab" id="grab" data-ui aria-expanded="false" aria-controls="panel" aria-label="'+esc((roomsH&&roomsH.querySelector('h2')||aside.querySelector('h1')).textContent.trim())+'"></button>');
+  // a link to another flat becomes a quiet row with an arrow
+  aside.querySelectorAll('.sub>a[href^="?flat="]').forEach(a=>{a.classList.add('go');a.insertAdjacentHTML('beforeend',ic('arrow'));a.parentNode.classList.add('gop');});
+  const head=aside.querySelector('header');
+  // where the time of day goes on a phone, under the flat's name (empty, and hidden, on a computer)
+  head.querySelector('h1').insertAdjacentHTML('afterend','<div id="todSlot"></div>');
+  // things to try, filled in with the goals further down; shown while walking
+  head.insertAdjacentHTML('afterend','<section id="try"><h2 tabindex="-1"><span>'+esc(tr('Things to try'))+'</span><span class="n"></span></h2><div class="prog"><i></i></div><ul class="goals"></ul></section>');
+  // view: two buttons with icons, and the labels as a switch
+  const vb=aside.querySelectorAll('#views button');if(vb[0])vb[0].insertAdjacentHTML('afterbegin',ic('over'));if(vb[1])vb[1].insertAdjacentHTML('afterbegin',ic('top'));
+  const bl=el('bLabels');if(bl){bl.className='swrow';bl.innerHTML='<span>'+ic('tag')+'<span>'+bl.innerHTML+'</span></span><i class="knob"></i>';}
+  // rooms: a list with a bar for each room's size against the biggest, and their total
+  aside.querySelectorAll('table').forEach(t=>{const rows=[...t.rows].filter(r=>r.cells.length===2);if(!rows.length)return;
+    const data=rows.map(r=>({name:r.cells[0].textContent.trim(),area:r.cells[1].textContent.trim(),n:parseFloat(r.cells[1].textContent)||0}));
+    const max=Math.max.apply(null,data.map(d=>d.n))||1,unit=(data[0].area.match(/[^\d.,\s][^\d]*$/)||[''])[0].trim();
+    const ul=document.createElement('ul');ul.className='rooms';
+    ul.innerHTML=data.map(d=>'<li data-room="'+esc(d.name)+'"><b>'+esc(d.name)+'</b><span class="a">'+esc(d.area)+'</span><i aria-hidden="true" style="--w:'+(d.n/max*100).toFixed(1)+'%"></i></li>').join('');
+    const tot=document.createElement('p');tot.className='tot';
+    tot.innerHTML='<span>'+esc(tr('Total'))+'</span><span>'+data.reduce((s,d)=>s+d.n,0).toFixed(2)+(unit?' '+esc(unit):'')+'</span>';
+    t.replaceWith(ul);ul.after(tot);});
+  aside.querySelectorAll('.note').forEach(n=>n.insertAdjacentHTML('afterbegin',ic('info')));
+  function el(id){return document.getElementById(id);}
+})();
 // without a 3D view the welcome card's buttons would do nothing, so put the message in its place
-function fail(msg){const e=document.getElementById('err');if(msg)e.textContent=msg;e.style.display='grid';document.getElementById('welcome').hidden=true;}
-if(!window.THREE){fail('The 3D library could not be loaded. Check your connection and reload the page.');return;}
+function fail(msg){const e=document.getElementById('err');if(msg)e.textContent=msg;e.style.display='grid';document.getElementById('welcome').hidden=true;document.body.classList.add('no3d');}
+if(!window.THREE){fail(tr('The 3D library could not be loaded. Check your connection and reload the page.'));return;}
 const canvas=document.getElementById('c'), stage=document.getElementById('stage');
 const calm=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
 // phones and small laptops get a lighter renderer: lower resolution, no multisampling at high density, smaller shadow map
 const DPR=window.devicePixelRatio||1,LOWQ=!!(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||(navigator.hardwareConcurrency||8)<=4;
 let renderer;
-try{renderer=new THREE.WebGLRenderer({canvas,antialias:!(LOWQ&&DPR>=1.5)});}catch(e){fail();return;}
+const AA=!(LOWQ&&DPR>=1.5);
+try{renderer=new THREE.WebGLRenderer({canvas,antialias:AA});}catch(e){fail();return;}
 let pixelRatio=Math.min(DPR,LOWQ?1.5:2);renderer.setPixelRatio(pixelRatio);
 const ANISO=Math.min(LOWQ?2:8,renderer.capabilities.getMaxAnisotropy());
 // the shadow map is redrawn only when something that casts or receives a shadow changes (see shadowsChanged)
@@ -25,6 +89,7 @@ renderer.outputEncoding=THREE.sRGBEncoding;
 // and the realistic-lighting environment map. Build them again and draw a frame. (Meshes and images re-upload by themselves.)
 canvas.addEventListener('webglcontextrestored',()=>{
   if(envRT){envRT=null;if(realActive){makeEnv();scene.environment=envRT.texture;}}
+  if(photo)photo.reset();else if(realActive)makePhoto();   // one turned on while the context was gone starts now
   shadowsChanged();});
 // draw only when something changed; walking, the tour and camera flights draw every frame
 let needsRender=true,shadowsDirty=true,bakeDirty=true;   // bakeDirty: the merged meshes are stale (see rebake)
@@ -257,12 +322,12 @@ function drawLabel(l){const g=l.g;g.clearRect(0,0,512,160);
   g.fillStyle='rgba(15,26,43,.86)';const r=28;g.beginPath();g.moveTo(r,8);g.arcTo(504,8,504,152,r);g.arcTo(504,152,8,152,r);g.arcTo(8,152,8,8,r);g.arcTo(8,8,504,8,r);g.fill();
   g.textAlign='center';g.fillStyle='#fff';g.font=LABEL_FONTS[0]+',sans-serif';g.fillText(l.t1,256,72);
   g.fillStyle='#f39a1f';g.font=LABEL_FONTS[1]+',sans-serif';g.fillText(l.t2,256,128);}
-function label(t1,t2,x,z,y){const c=document.createElement('canvas');c.width=512;c.height=160;
+function label(t1,t2,x,z,y){t1=tr(t1);t2=tr(t2);const c=document.createElement('canvas');c.width=512;c.height=160;
   const l={g:c.getContext('2d'),t1,t2,tex:new THREE.CanvasTexture(c)};drawLabel(l);labels.push(l);
   const s=new THREE.Sprite(new THREE.SpriteMaterial({map:l.tex,depthTest:false,transparent:true,toneMapped:false}));
   s.scale.set(1.15,.36,1);s.position.set(x,y||2.05,z);s.renderOrder=10;labelG.add(s);}
 // the labels are drawn before the web font arrives, so draw them again once it has
-if(document.fonts&&document.fonts.load)Promise.all(LABEL_FONTS.map(f=>document.fonts.load(f)))
+if(document.fonts&&document.fonts.load)Promise.all(LABEL_FONTS.map(f=>document.fonts.load(f,'Aa1²АаӨөҮү')))
   .then(()=>{labels.forEach(l=>{drawLabel(l);l.tex.needsUpdate=true;});invalidate();}).catch(()=>{});
 
 /* ---------- camera control ---------- */
@@ -326,12 +391,12 @@ box(-.2,-.2,W+.2,D+.2,H,H+.1,'ceil',ceilG);
 const discs=FLAT.ceilingDiscs.map(p=>{
   const d=cyl(p[0],p[1],.13,H-.035,H,'ceilLight',ceilG);d.castShadow=false;d.material=M.ceilLight.clone();return{mesh:d,room:p[2]};});
 const LAMPS=FLAT.lamps.map(p=>{const l=new THREE.PointLight(0xffd9a0,0,6.5,1.4);l.position.set(p[0],2.2,p[1]);scene.add(l);return l;});
-const ROOMS=FLAT.rooms;
+const ROOMS=FLAT.rooms,ROOM_NAMES=L.rooms||ROOMS;
 const lights={switched:ROOMS.map(()=>null),night:0};   // null: the room follows the time of day
 const lit=i=>lights.switched[i]===null?lights.night>.05:lights.switched[i];
 function lightRooms(){const n=lights.night;
   LAMPS.forEach((l,i)=>{const sw=lights.switched[i];l.intensity=sw===null?.95*n:sw?.4+.55*n:0;});
-  discs.forEach(d=>{d.mesh.material.emissiveIntensity=lit(d.room)?(lights.switched[d.room]?.9+1.8*n:.25+2.4*n):.06;});}
+  discs.forEach(d=>{d.mesh.material.emissiveIntensity=lit(d.room)?(lights.switched[d.room]?.9+1.8*n:.25+2.4*n):.06;});invalidate();}
 
 /* view from the windows: an invented skyline with mountains behind it, only drawn while inside */
 const viewG=new THREE.Group();viewG.visible=false;scene.add(viewG);
@@ -384,7 +449,7 @@ const C_NIGHT=new THREE.Color('#0a0f1c'),C_DUSK=new THREE.Color('#e8a77c'),C_SUN
 const C_HEMI_D=new THREE.Color('#ffffff'),C_HEMI_N=new THREE.Color('#8fa0d4'),C_GR_D=new THREE.Color('#8a8378'),C_GR_N=new THREE.Color('#1a1d2b');
 const C_FILL_D=new THREE.Color('#dfe8ff'),C_FILL_N=new THREE.Color('#6f86d0');
 const tmpC=new THREE.Color(),sunDir=new THREE.Vector3();
-function phaseName(h){return h<5.8?'Night':h<8?'Sunrise':h<11?'Morning':h<14?'Midday':h<17.5?'Afternoon':h<19?'Sunset':h<20.5?'Dusk':'Night';}
+function phaseName(h){return tr(h<5.8?'Night':h<8?'Sunrise':h<11?'Morning':h<14?'Midday':h<17.5?'Afternoon':h<19?'Sunset':h<20.5?'Dusk':'Night');}
 function fmtTime(h){const m=Math.round(h*60),hh=Math.floor(m/60)%24,mm=m%60;return (hh<10?'0':'')+hh+':'+(mm<10?'0':'')+mm;}
 function applyTod(){
   shadowsChanged();
@@ -408,6 +473,7 @@ function applyTod(){
   paintView(dl,el,night);
   M.lamp.emissiveIntensity=.9+1.4*night;
   el$('todO').textContent=fmtTime(h)+' · '+phaseName(h);
+  el$('todR').style.setProperty('--p',((h-5)/18*100).toFixed(1)+'%');   // the track is orange up to the thumb
   syncCeil();
 }
 function setTod(h){tod=h;el$('todR').value=h;applyTod();}
@@ -525,6 +591,7 @@ const mini=el$('mini'),mg=mini.getContext('2d');
 const MINI=Math.min(18,140/Math.max(W,D));   // pixels per metre
 mini.width=Math.ceil(W*MINI+16);mini.height=Math.ceil(D*MINI+16);
 mini.style.width=mini.width+'px';mini.style.height=mini.height+'px';
+document.documentElement.style.setProperty('--mini-h',mini.height+'px');   // a touch screen's use button sits above it
 function drawMini(px,pz,yaw){
   const S=MINI,ox=8,oz=8;mg.clearRect(0,0,mini.width,mini.height);
   mg.fillStyle='rgba(15,26,43,.84)';mg.fillRect(0,0,mini.width,mini.height);
@@ -551,51 +618,68 @@ function tourPose(f){f=Math.max(0,Math.min(T_END,f));let i=0;while(i<TK.length-2
 const DW=FLAT.tour.pauses,CR=.04;
 function realToFilm(r){let f=0,t=0;for(const d of DW){const run=d[0]-f;if(r<=t+run)return f+(r-t);t+=run;f=d[0];if(r<=t+d[1])return f+(r-t)*CR;t+=d[1];f+=d[1]*CR;}return f+(r-t);}
 function filmToReal(F){let f=0,t=0;for(const d of DW){if(F<=d[0])return t+(F-f);t+=d[0]-f;f=d[0];t+=d[1];f+=d[1]*CR;}return t+(F-f);}
-const CHAP=FLAT.tour.chapters;
-const capName=el$('capName'),capArea=el$('capArea'),capText=el$('capText'),chipsEl=el$('capChips'),bPause=el$('bPause');
-CHAP.forEach((c,i)=>{const b=document.createElement('button');b.textContent=c.name;b.addEventListener('click',()=>{tourR=filmToReal(c.f);tourPaused=false;bPause.textContent='Pause';});chipsEl.appendChild(b);});
-let tourR=0,tourPaused=false,curCh=-1;
-function setChapter(i){if(i===curCh)return;curCh=i;const c=CHAP[i];capName.textContent=c.name;capArea.textContent=c.area;capText.textContent=c.txt;
-  [...chipsEl.children].forEach((b,j)=>b.setAttribute('aria-current',j===i));}
+const CHAP=FLAT.tour.chapters.map((c,i)=>Object.assign({},c,(L.chapters||[])[i],{area:tr(c.area)}));
+const capName=el$('capName'),capArea=el$('capArea'),capText=el$('capText'),capCount=el$('capCount'),chipsEl=el$('capChips'),bPause=el$('bPause');
+// a step for each room: the ones seen are orange, the current one fills as the tour goes through it, and a click goes there
+chipsEl.style.setProperty('--n',CHAP.length);
+CHAP.forEach((c,i)=>{const li=document.createElement('li'),b=document.createElement('button');b.innerHTML='<i></i>';
+  b.setAttribute('aria-label',c.name);b.title=c.name;b.addEventListener('click',()=>{tourR=filmToReal(c.f);tourPaused=false;pauseUI();});
+  li.appendChild(b);chipsEl.appendChild(li);});
+const steps=[...chipsEl.querySelectorAll('button')];
+let tourR=0,tourPaused=false,curCh=-1,chP=-1;
+function pauseUI(){bPause.lastChild.textContent=tr(tourPaused?'Play':'Pause');bPause.classList.toggle('paused',tourPaused);}
+// the room the tour is in is marked in the panel's list too; the tour's chapters are named as the list names its rooms
+function markRoom(name){aside.querySelectorAll('.rooms li').forEach(li=>{const on=name!=null&&li.dataset.room===name;li.classList.toggle('now',on);
+  if(on)li.setAttribute('aria-current','true');else li.removeAttribute('aria-current');});}
+function setChapter(i){if(i===curCh)return;curCh=i;chP=-1;const c=CHAP[i];capName.textContent=c.name;capArea.textContent=c.area;capText.textContent=c.txt;
+  capCount.textContent=(i+1)+'/'+CHAP.length;
+  steps.forEach((b,j)=>{b.className=j<i?'done':j===i?'now':'';if(j===i)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');});
+  chipsEl.style.setProperty('--p','0%');markRoom(c.name);}
 function chapterAt(f){let i=0;CHAP.forEach((c,j)=>{if(f>=c.f)i=j;});return i;}
 function tourStep(dt){
   if(!tourPaused)tourR+=dt;const f=realToFilm(tourR);
   if(f>=T_END-.01){enterOrbit();return;}
   applyPose(tourPose(f));setChapter(chapterAt(f));drawMini(camera.position.x,camera.position.z,tourPose(f).yaw);
+  // how far into this room, in whole percent, so the step's fill only restyles when it moves
+  const c=CHAP[curCh],end=curCh+1<CHAP.length?CHAP[curCh+1].f:T_END,p=Math.round(clamp01((f-c.f)/(end-c.f))*100);
+  if(p!==chP){chP=p;chipsEl.style.setProperty('--p',p+'%');}
 }
-function tourSeek(F){if(uiMode!=='tour'){startTour(true);}mode='tour';fly=null;tourR=filmToReal(F);tourPaused=true;tourStep(0);}
-bPause.addEventListener('click',()=>{tourPaused=!tourPaused;bPause.textContent=tourPaused?'Play':'Pause';});
+function tourSeek(F){if(uiMode!=='tour'){startTour(true);}mode='tour';fly=null;tourR=filmToReal(F);tourPaused=true;pauseUI();tourStep(0);}
+bPause.addEventListener('click',()=>{tourPaused=!tourPaused;pauseUI();});
 
-/* soft music, made with code */
+/* the tour's music: a lofi beat, made with code in lofi.js */
 // master carries the music, sfx the sounds of things; the Sound button mutes both
-let AC=null,master=null,sfx=null,musicTimer=null,musicOn=true,nextT=0,stepN=0,idleTimer=0;
-const CHORDS=[[57,60,64],[53,57,60],[48,55,60],[55,59,62]],ARP=[0,1,2,1,2,1,0,2],mtof=m=>440*Math.pow(2,(m-69)/12);
-function tone(type,freq,t0,dur,peak,att){const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=freq;
-  g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(peak,t0+att);g.gain.exponentialRampToValueAtTime(.0001,t0+dur);o.connect(g);g.connect(master);o.start(t0);o.stop(t0+dur+.1);}
-function sched(){if(!AC)return;while(nextT<AC.currentTime+1.2){
-  const ch=CHORDS[Math.floor(stepN/8)%4],i=stepN%8;
-  if(i===0)ch.forEach(n=>tone('triangle',mtof(n),nextT,5.4,.09,1.3));
-  if(i%2===0||i===5)tone('sine',mtof(ch[ARP[i]]+12),nextT,1.1,.16,.015);
-  nextT+=.6;stepN++;}}
+let AC=null,master=null,sfx=null,musicTimer=null,musicOn=true,idleTimer=0,beat=null,ending=null;   // ending: a beat still ringing out
+// the beat's level under the tour: -25.7 LUFS, about the old music's -26.3; on a phone speaker about -34.5, the old music's median
+// -34.4. Above about .35 it drowns the sounds of things in walk mode, which were set against the old music
+const MUSIC=.3;
+// notes are scheduled 1.5 s ahead, so a background tab, whose timers run once a second, still plays without gaps
+function sched(){if(AC&&beat)beat.pump(AC.currentTime+1.5);}
 function audioReady(){
   if(!AC){const C=window.AudioContext||window.webkitAudioContext;if(!C)return false;AC=new C();master=AC.createGain();master.gain.value=0;
-    const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=1600;master.connect(lp);lp.connect(AC.destination);
+    master.connect(AC.destination);
     sfx=AC.createGain();sfx.gain.value=musicOn?1:0;sfx.connect(AC.destination);}
   clearTimeout(idleTimer);
   // a muted context stays suspended, so nothing plays and the audio device can sleep
-  if(AC.state==='suspended'&&musicOn)AC.resume();else if(AC.state==='running'&&!musicOn)AC.suspend();
+  // iOS can leave it 'interrupted' after a call or an app switch, so anything not running is resumed
+  if(AC.state!=='running'&&AC.state!=='closed'&&musicOn)AC.resume().catch(()=>{});else if(AC.state==='running'&&!musicOn)AC.suspend();
   return true;}
 // after leaving walk mode or the tour, let the audio device sleep once the last sounds have faded
-function idleAudio(){clearTimeout(idleTimer);idleTimer=setTimeout(()=>{try{if(AC&&(uiMode==='orbit'||!musicOn)&&AC.state==='running')AC.suspend();}catch(e){}},1500);}
+function idleAudio(){clearTimeout(idleTimer);idleTimer=setTimeout(()=>{try{if(AC&&(uiMode==='orbit'||!musicOn)&&AC.state==='running')AC.suspend();}catch(e){}},4500);}
 function musicStart(){try{
   if(!audioReady())return;
-  master.gain.cancelScheduledValues(AC.currentTime);master.gain.setTargetAtTime(musicOn?.7:0,AC.currentTime,.8);
-  nextT=AC.currentTime+.1;stepN=0;clearInterval(musicTimer);musicTimer=setInterval(sched,300);sched();}catch(e){}}
-function musicStop(){try{if(!AC)return;master.gain.cancelScheduledValues(AC.currentTime);master.gain.setTargetAtTime(0,AC.currentTime,.4);
-  clearInterval(musicTimer);musicTimer=null;}catch(e){}}
-el$('bSound').addEventListener('click',()=>{musicOn=!musicOn;el$('bSound').setAttribute('aria-pressed',musicOn);el$('bSound').textContent=musicOn?'Sound on':'Sound off';
+  if(!window.Lofi)return;   // lofi.js did not load: the tour runs without music
+  // each tour gets a fresh beat from the top; one still playing or ringing out is cut
+  if(beat)beat.stop(AC.currentTime);if(ending)ending.stop(AC.currentTime);ending=null;
+  // up fast: the beat opens with a struck chord 0.1 s from now, which a slow fade would turn into a swell
+  master.gain.cancelScheduledValues(AC.currentTime);master.gain.setTargetAtTime(musicOn?MUSIC:0,AC.currentTime,.03);
+  beat=window.Lofi(AC,master);beat.play(AC.currentTime+.1);clearInterval(musicTimer);musicTimer=setInterval(sched,300);sched();}catch(e){}}
+// the beat lands on its home chord and rings out for about 3 s; the master follows it down after that
+function musicStop(){try{if(!AC)return;master.gain.cancelScheduledValues(AC.currentTime);master.gain.setTargetAtTime(0,AC.currentTime+3.5,.4);
+  clearInterval(musicTimer);musicTimer=null;if(beat){beat.end(AC.currentTime);ending=beat;beat=null;}}catch(e){}}
+el$('bSound').addEventListener('click',()=>{musicOn=!musicOn;el$('bSound').setAttribute('aria-pressed',musicOn);el$('bSound').querySelector('span').textContent=tr(musicOn?'Sound on':'Sound off');
   try{if(!AC)return;clearTimeout(idleTimer);
-    if(musicOn){AC.resume();master.gain.setTargetAtTime(musicTimer?.7:0,AC.currentTime,.3);sfx.gain.setTargetAtTime(1,AC.currentTime,.05);}
+    if(musicOn){AC.resume();master.gain.setTargetAtTime(musicTimer?MUSIC:0,AC.currentTime,.3);sfx.gain.setTargetAtTime(1,AC.currentTime,.05);}
     else{master.gain.setTargetAtTime(0,AC.currentTime,.1);sfx.gain.setTargetAtTime(0,AC.currentTime,.01);
       // a suspended context freezes one-off sounds part way; end them so they do not play, out of date, on unmute
       // (60 ms after the 10 ms fade above, so they are already silent and do not click)
@@ -603,16 +687,27 @@ el$('bSound').addEventListener('click',()=>{musicOn=!musicOn;el$('bSound').setAt
 
 /* mode switching */
 const hintEl=el$('hint'),HINT_ORBIT=hintEl.textContent,coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
-function ui(){stage.dataset.mode=uiMode;
+// the how-to line, one piece per clause: a clause that opens with keys (W A S D, E, Shift, Esc) shows them as key caps
+function setHint(s){hintEl.textContent='';s.split(' · ').forEach((part,i)=>{const sp=document.createElement('span'),m=part.match(/^(Shift|Esc|[A-Z](?: [A-Z])*) (.+)$/);
+  if(m){m[1].split(' ').forEach(k=>{const kb=document.createElement('kbd');kb.textContent=k;sp.appendChild(kb);});
+    const t=document.createElement('span');t.className='m';t.textContent=m[2];sp.appendChild(t);}
+  else{sp.textContent=part;if(i)sp.className='m';}
+  hintEl.appendChild(sp);});}
+function ui(){stage.dataset.mode=document.body.dataset.mode=uiMode;
+  // the modes are one switch: the orange marker slides to the one in use
+  el$('modes').style.setProperty('--i',['orbit','walk','tour'].indexOf(uiMode));
   el$('bDoll').setAttribute('aria-pressed',uiMode==='orbit');el$('bWalk').setAttribute('aria-pressed',uiMode==='walk');
-  el$('bTour').setAttribute('aria-pressed',uiMode==='tour');el$('bTour').textContent=uiMode==='tour'?'Stop tour':'Start tour';
-  hintEl.textContent=uiMode==='walk'?(coarse?'Left stick to move · drag to look · tap the button to use':'Click or drag to look · W A S D move · E use · Shift run · Esc frees the mouse'):HINT_ORBIT;}
-function hideWelcome(){el$('welcome').hidden=true;}
-function stopTour(){musicStop();curCh=-1;tourPaused=false;bPause.textContent='Pause';}
+  el$('bTour').setAttribute('aria-pressed',uiMode==='tour');
+  setHint(uiMode==='walk'?tr(coarse?'Left stick to move · drag to look · tap the button to use':'Click or drag to look · W A S D move · E use · Shift run · Esc frees the mouse'):HINT_ORBIT);
+  if(uiMode!=='tour')markRoom(null);
+  layout();}
+function hideWelcome(){el$('welcome').hidden=true;layout();}
+function stopTour(){musicStop();curCh=-1;tourPaused=false;pauseUI();}
 function enterOrbit(v){
   v=v||'over';leavePlay();stopTour();uiMode='orbit';ui();idleAudio();joy.x=joy.y=0;for(const k in kd)kd[k]=0;
   const a=VIEWS[v];flyTo(orbitPose(a),1.5,()=>{cam.az=a.az;cam.el=a.el;cam.d=a.d;cam.t.set(a.t[0],a.t[1],a.t[2]);tween=null;mode='orbit';restoreOutside();place();
-    // back at full resolution after every walk or tour: on a 30 fps or 50 Hz screen the climb in adapt() can never fire
+    // back at full resolution after every walk or tour, so a slow moment in one does not soften the next
+    prCap=PR_MAX;prClimb=null;   // and a fresh try at climbing
     if(pixelRatio<PR_MAX){pixelRatio=PR_MAX;slowFrames=fastFrames=0;renderer.setPixelRatio(pixelRatio);resize();}});
 }
 function enterWalk(){
@@ -624,7 +719,7 @@ function enterWalk(){
 }
 function startTour(quick){
   hideWelcome();if(uiMode==='tour'&&!quick){enterOrbit();return;}
-  leavePlay();resetPlay();prepInside();buildColliders();uiMode='tour';ui();tourR=0;tourPaused=false;curCh=-1;bPause.textContent='Pause';setChapter(0);musicStart();
+  leavePlay();resetPlay();prepInside();buildColliders();uiMode='tour';ui();tourR=0;tourPaused=false;curCh=-1;pauseUI();setChapter(0);musicStart();
   flyTo(tourPose(0),1.5,()=>{mode='tour';});
 }
 function stepMode(now){
@@ -637,14 +732,20 @@ function stepMode(now){
   else if(mode==='tour')tourStep(dt);
 }
 el$('bDoll').addEventListener('click',()=>{hideWelcome();if(uiMode==='orbit')go('over');else enterOrbit();});
-el$('bWalk').addEventListener('click',enterWalk);
-el$('bTour').addEventListener('click',()=>startTour());
+// a mode already in use stays as it is, as in any switch; the dollhouse's own button still brings its view back
+el$('bWalk').addEventListener('click',()=>{if(uiMode!=='walk')enterWalk();});
+el$('bTour').addEventListener('click',()=>{if(uiMode!=='tour')startTour();});
 el$('wTour').addEventListener('click',()=>startTour());
 el$('wWalk').addEventListener('click',enterWalk);
 el$('wDoll').addEventListener('click',()=>{hideWelcome();go('over');});
 
 /* realistic lighting: reflections from a lit room, filmic colour, soft contact shadows */
 var realActive=false;let realOn=true,envRT=null,aoMesh=null,aoCtx=null,aoTex=null,aoSig='';
+// and the photo look on top (photo.js): shading where surfaces meet, glow, a colour grade, a sharper picture when still
+let photo=null,photoMore=false;
+// the photo look in each view (see adapt): the level it settled at, the level it must not climb back to, having failed
+// to hold there, and the last climb
+let photoLevel={},photoFloor={in:0,out:0},photoClimbed=null,lastView='out';
 todBase.dl=1;
 const REAL={metal:{metalness:.9,roughness:.22},glass:{roughness:.03},counter:{roughness:.3},kTop:{roughness:.22},kSplash:{roughness:.2},floor:{roughness:.5},kBlack:{roughness:.38},black:{roughness:.3},white:{roughness:.45},kWhite:{roughness:.45}};
 const ORIG={};Object.keys(REAL).forEach(k=>{ORIG[k]={};Object.keys(REAL[k]).forEach(p=>{ORIG[k][p]=M[k][p];});});
@@ -681,15 +782,66 @@ function setReal(){
   Object.keys(REAL).forEach(k=>Object.assign(M[k],on?REAL[k]:ORIG[k]));
   if(on){buildColliders();buildAO();envIntensity();}
   if(aoMesh)aoMesh.visible=on;
+  if(on)makePhoto();
+  else if(photo){photo.dispose();photo=null;photoMore=false;}
   eachMat(m=>{m.needsUpdate=true;});
   stage.dataset.real=on?'1':'0';syncCeil();invalidate();
 }
-el$('bReal').addEventListener('click',()=>{realOn=!realOn;el$('bReal').setAttribute('aria-pressed',realOn);el$('bReal').textContent=realOn?'Realistic lighting':'Basic lighting';setReal();stage.dataset.real=realOn?'1':'0';});
+// the photo look (photo.js), with the room labels kept out of it; if it cannot start, realistic lighting draws without it
+function makePhoto(){if(photo||!window.PhotoLook||renderer.getContext().isContextLost())return;
+  const ca=renderer.getContext().getContextAttributes();   // what the canvas got: a browser may refuse multisampling
+  try{const p=window.PhotoLook(renderer,scene,camera,{lite:LOWQ,antialias:ca?!!ca.antialias:AA,overlay:labelG});photo=p.ok?p:null;}catch(e){photo=null;}
+  photoLevel={};photoFloor={in:0,out:0};photoClimbed=null;}
+el$('bReal').addEventListener('click',()=>{realOn=!realOn;el$('bReal').setAttribute('aria-pressed',realOn);el$('bReal').querySelector('span').textContent=tr(realOn?'Realistic lighting':'Basic lighting');setReal();stage.dataset.real=realOn?'1':'0';});
+/* the panel: folded away on a computer, a sheet pulled up from the bottom on a phone */
+const PHONE=window.matchMedia?matchMedia('(max-width:820px)'):{matches:false},rootStyle=document.documentElement.style;
+const bHide=el$('bHide'),grab=el$('grab');
+bHide.addEventListener('click',()=>{const slim=!document.body.classList.contains('slim');document.body.classList.toggle('slim',slim);bHide.setAttribute('aria-pressed',slim);});
+// on a phone the time of day moves under the flat's name in the sheet; on a computer it sits under the modes
+function layout(){
+  const slot=el$('todSlot'),tod=el$('tod'),island=document.querySelector('.island'),want=PHONE.matches?slot:island;
+  if(tod.parentNode!==want){const f=document.activeElement===el$('todR');want.appendChild(tod);if(f)el$('todR').focus();}
+  if(!PHONE.matches&&document.body.classList.contains('open'))sheet(false);
+  peek();}
+// how much of the sheet shows: its handle and the flat's name (with the language switch beside it), and the time of day
+// while in the dollhouse; under the welcome card only the name, so the card keeps its room
+function peek(){
+  if(!PHONE.matches){rootStyle.setProperty('--peek','0px');return;}
+  const orbit=uiMode==='orbit'&&el$('welcome').hidden,last=orbit?el$('todSlot'):aside.querySelector('h1');
+  rootStyle.setProperty('--peek',Math.ceil(last.offsetTop+last.offsetHeight+(orbit?4:16))+'px');}
+// the open sheet covers the 3D, so the controls under it leave the tab order until it folds
+function sheet(open){
+  if(!PHONE.matches)open=false;
+  document.body.classList.toggle('open',open);grab.setAttribute('aria-expanded',open);stage.inert=open;
+  if(!open)aside.scrollTop=0;}
+grab.addEventListener('click',()=>{if(dragged)return;sheet(!document.body.classList.contains('open'));});
+el$('scrim').addEventListener('click',()=>sheet(false));
+// tabbing into the folded sheet past its visible top opens it, so the focus is never out of sight
+aside.addEventListener('focusin',e=>{if(PHONE.matches&&!document.body.classList.contains('open')&&!e.target.closest('.grab,.ptop,#todSlot'))sheet(true);});
+// a tap on the folded sheet, anywhere but a link or a control, opens it
+aside.addEventListener('click',e=>{if(dragged||!PHONE.matches||document.body.classList.contains('open')||e.target.closest('a,button,input'))return;sheet(true);});
+// the sheet follows a finger: drag the handle (or, while folded, any of it) up to open and down to fold
+let drag=null,dragged=false;
+aside.addEventListener('pointerdown',e=>{
+  if(!PHONE.matches)return;const open=document.body.classList.contains('open');
+  if(open?!e.target.closest('.grab'):e.target.closest('a,input,button:not(.grab)'))return;
+  dragged=false;drag={y:e.clientY,id:e.pointerId,open:open,h:aside.offsetHeight,p:parseFloat(rootStyle.getPropertyValue('--peek'))||0};});
+addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const dy=e.clientY-drag.y;
+  if(!dragged&&Math.abs(dy)<6)return;dragged=true;aside.style.transition='none';
+  aside.style.transform='translateY('+Math.max(0,Math.min(drag.h-drag.p,(drag.open?0:drag.h-drag.p)+dy))+'px)';});
+['pointerup','pointercancel'].forEach(n=>addEventListener(n,e=>{if(!drag||e.pointerId!==drag.id)return;const dy=e.clientY-drag.y,was=drag.open;drag=null;
+  aside.style.transition=aside.style.transform='';
+  if(dragged){sheet(was?dy<40:dy<-40);setTimeout(()=>{dragged=false;},0);}}));
+addEventListener('keydown',e=>{if(e.code==='Escape'&&document.body.classList.contains('open')){sheet(false);grab.focus();e.stopImmediatePropagation();}},true);
+// on a phone, things to try is a chip over the 3D that opens the sheet at the list
+el$('tryChip').addEventListener('click',()=>{sheet(true);aside.scrollTop=el$('try').offsetTop-grab.offsetHeight-8;el$('try').querySelector('h2').focus({preventScroll:true});});
+if(PHONE.addEventListener)PHONE.addEventListener('change',layout);else if(PHONE.addListener)PHONE.addListener(layout);
+addEventListener('resize',peek);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(peek);
 todReady=true;setTod(13);ui();setReal();
 // walking rebuilds the contact shadows every second; the dollhouse rebuilds them after a panel change.
 // A panel change can show, hide, move or recolour anything, so the merged meshes and the shadow map are redone too.
-// Only buttons change the flat; the view buttons, the labels toggle and clicks on text change nothing that is merged.
-document.querySelector('aside').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.closest('#views')||b===bL)return;
+// Only buttons change the flat; the view buttons, the labels toggle, the panel's own buttons (data-ui) and clicks on text change nothing that is merged.
+document.querySelector('aside').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.closest('#views,[data-ui]')||b===bL)return;
   if(realActive)buildColliders();bakeDirty=true;shadowsChanged();});
 
 /* ---------- play: things you can use while walking ---------- */
@@ -711,8 +863,14 @@ function beep(freq,dur,gain,delay){
   if(!musicOn||!audioReady())return;const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime+(delay||0);
   o.frequency.value=freq;g.gain.setValueAtTime(gain,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(sfx);o.start(t);o.stop(t+dur);shots.add(o);o.onended=()=>shots.delete(o);
 }
-const SOUND={click:()=>beep(1500,.04,.12),slide:()=>rush('bandpass',600,.4,.16),swish:()=>rush('highpass',2500,.45,.06),
-  step:()=>rush('lowpass',260,.09,.22),flush:()=>rush('lowpass',1800,2.6,.3,180),done:()=>{beep(880,.25,.1);beep(1320,.4,.1,.12);}};
+// a note on the beat's electric piano, through the sounds' channel, so a goal sounds like part of the music
+function chime(midi,delay,vel){
+  if(!musicOn||!audioReady())return;if(!window.Lofi){beep(440*Math.pow(2,(midi-69)/12),.3,.08,delay);return;}
+  window.Lofi.note(AC,sfx,AC.currentTime+delay,midi,.45,vel).forEach(o=>{shots.add(o);o.onended=()=>shots.delete(o);});
+}
+// click: a light switch, a short tick with a soft thump under it; done: D and A, in the beat's key
+const SOUND={click:()=>{rush('bandpass',3000,.03,.2);beep(160,.035,.07);},slide:()=>rush('bandpass',600,.4,.16),swish:()=>rush('highpass',2500,.45,.06),
+  step:()=>rush('lowpass',260,.09,.22),flush:()=>rush('lowpass',1800,2.6,.3,180),done:()=>{chime(74,0,1);chime(81,.11,.9);}};
 
 // running water and steam
 function water(x,top,z,bottom){const m=new THREE.Mesh(new THREE.CylinderGeometry(.009,.012,top-bottom,8),
@@ -725,17 +883,20 @@ const GOALS=[['door','Close a door'],['light','Flip a light switch'],['screen','
   ['tap','Run a tap'],['kettle','Boil the kettle'],['sofa','Sit on the sofa'],['bed','Lie on the bed']];
 const done=new Set();
 const goalEls={};
-GOALS.forEach(g=>{const li=document.createElement('li');li.textContent=g[1];el$('goals').querySelector('ul').appendChild(li);goalEls[g[0]]=li;});
-el$('goals').open=window.innerWidth>820;
-function score(){el$('goals').querySelector('summary span').textContent=done.size+'/'+GOALS.length;}
+// the list is in the panel while walking; on a phone a chip over the 3D shows the count and opens it
+GOALS.forEach(g=>{const li=document.createElement('li');li.innerHTML=ic('todo').replace('class="i"','class="i no"')+ic('check').replace('class="i" aria-hidden="true"','class="i yes" role="img" aria-label="✓"')+'<span></span>';
+  li.lastChild.textContent=tr(g[1]);el$('try').querySelector('ul').appendChild(li);goalEls[g[0]]=li;});
+function score(){const n=done.size+'/'+GOALS.length;el$('try').querySelector('.n').textContent=n;el$('tryChip').querySelector('b').textContent=n;
+  el$('try').querySelector('.prog i').style.width=(done.size/GOALS.length*100)+'%';}
 let toastTimer=0;
 function toast(text){const t=el$('toast');t.textContent=text;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2600);}
 function achieve(key){if(!key||done.has(key))return;done.add(key);goalEls[key].className='done';score();SOUND.done();
-  if(done.size===GOALS.length)toast('You have tried everything. Welcome home!');}
+  if(done.size===GOALS.length)toast(tr('You have tried everything. Welcome home!'));}
 
 /* everything usable, in one table. toggle: flips and eases between two states. once: does something. seat: sit or lie down. */
 const THINGS=[];
-const thing=(kind,o)=>THINGS.push(Object.assign({kind:kind,on:false,t:0,when:()=>true},o));
+const thing=(kind,o)=>{if(o.label){const say=o.label;o.label=function(on){return tr(say.call(this,on));};}
+  return THINGS.push(Object.assign({kind:kind,on:false,t:0,when:()=>true},o));};
 function slidingDoor(group,axis,travel,when,openAt,shutAt,shut){LIVE.add(group);
   thing('toggle',{goal:'door',sound:'slide',shut:shut,when:when,at:function(){return points(this.on?shutAt:openAt.concat(shutAt));},   // looking into the open doorway closes it too
     label:on=>on?'Open the door':'Close the door',apply:t=>{group.position[axis]=travel*t;}});
@@ -746,7 +907,7 @@ function swingDoor(group,open,shut,square,openAt,shutAt){LIVE.add(group);
     label:on=>on?'Open the door':'Close the door',apply:t=>{group.rotation.y=open+(shut-open)*t;}});
 }
 function lightSwitches(list){list.forEach((at,i)=>thing('once',{goal:'light',at:()=>points([at]),
-  label:()=>(lit(i)?'Turn off':'Turn on')+' the '+ROOMS[i]+' light',run:()=>{lights.switched[i]=!lit(i);lightRooms();SOUND.click();}}));}
+  label:()=>tr(lit(i)?'Turn off the {room} light':'Turn on the {room} light',{room:ROOM_NAMES[i]}),run:()=>{lights.switched[i]=!lit(i);lightRooms();SOUND.click();}}));}
 // curtains start gathered at the sides; drawn, the two halves meet in the middle
 function drapes(pair,left,right,anchors,axis='x'){
   const home=pair.map(m=>({x:m.position[axis],w:m.geometry.parameters.width})),mid=(left+right)/2,shut=[[left,mid+.03],[mid-.03,right]];
@@ -792,9 +953,10 @@ function use(){
   if(mode!=='walk')return;const t=aimed();
   if(!t){if(seat.thing)stand();return;}
   if(t.kind==='seat'){sit(t);return;}
+  invalidate();   // whatever it does changes the picture
   if(t.kind==='once'){t.run();achieve(t.goal);return;}
   const c=t.shut;
-  if(c&&(t.swings||!t.on)&&walk.x>c[0]-.22&&walk.x<c[1]+.22&&walk.z>c[2]-.22&&walk.z<c[3]+.22){toast('Step out of the doorway first');return;}
+  if(c&&(t.swings||!t.on)&&walk.x>c[0]-.22&&walk.x<c[1]+.22&&walk.z>c[2]-.22&&walk.z<c[3]+.22){toast(tr('Step out of the doorway first'));return;}
   t.on=!t.on;if(t.flip)t.flip(t.on);SOUND[t.sound]();
   if(t.on)achieve(t.goal);
 }
@@ -805,8 +967,8 @@ function playStep(dt,moved){
     t.t=goal>t.t?Math.min(goal,t.t+dt/.4):Math.max(goal,t.t-dt/.4);t.apply(sstep(t.t));shadowsChanged();if(t.t===goal)buildColliders();}
   if(kettle.left>0){kettle.left-=dt;
     steam.forEach((m,i)=>{const u=((7-kettle.left)*.7+i/steam.length)%1;m.visible=kettle.left>0&&kettle.left<5;m.position.set(kettle.at[0]+Math.sin(i*2.1+u*4)*.03,kettle.at[1]+.2+u*.35,kettle.at[2]);m.scale.setScalar(.5+u);m.material.opacity=.45*(1-u);});
-    if(kettle.left<=0){SOUND.click();toast('The kettle has boiled');}}
-  const t=aimed(),button=el$('use'),text=t?t.label(t.on):seat.thing?'Stand up':'';
+    if(kettle.left<=0){SOUND.click();toast(tr('The kettle has boiled'));invalidate();}}   // the frame that clears the last steam
+  const t=aimed(),button=el$('use'),text=t?t.label(t.on):seat.thing?tr('Stand up'):'';
   if(button.lastChild.textContent!==text)button.lastChild.textContent=text;
   button.classList.toggle('show',!!text);el$('aim').classList.toggle('hot',!!t);
 }
@@ -883,24 +1045,66 @@ function rebake(){
 /* ---------- loop ---------- */
 function resize(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();invalidate();}
 window.addEventListener('resize',resize);if(window.ResizeObserver)new ResizeObserver(resize).observe(stage);resize();
-// any input may change the picture, so it earns at least one frame
-['pointerdown','pointerup','click','input','change','keydown','keyup','wheel'].forEach(n=>document.addEventListener(n,invalidate,{capture:true,passive:true}));
+// any input earns at least one frame. Clicks and form changes run the controls, so they count as a change to the picture;
+// presses, keys and the wheel only ask for a frame (a camera they move shows up by itself), so tabbing through the panel
+// or holding a key does not throw away the finished still picture of the photo look
+let wantFrame=false;
+['click','input','change'].forEach(n=>document.addEventListener(n,invalidate,{capture:true,passive:true}));
+['pointerdown','pointerup','keydown','keyup','wheel'].forEach(n=>document.addEventListener(n,()=>{wantFrame=true;},{capture:true,passive:true}));
 document.addEventListener('visibilitychange',invalidate);
-// if frames keep taking longer than 40 ms while moving, draw at a lower resolution, down to one pixel per CSS pixel
+// a hidden page freezes the tour, so its music sleeps too, and an ending still ringing out is silenced rather than kept for later
+document.addEventListener('visibilitychange',()=>{if(!AC)return;try{
+  if(document.hidden){clearTimeout(idleTimer);if(!musicTimer){master.gain.cancelScheduledValues(AC.currentTime);master.gain.setValueAtTime(0,AC.currentTime);}
+    if(AC.state==='running')AC.suspend();}
+  else if(musicOn&&uiMode!=='orbit'&&AC.state!=='running'&&AC.state!=='closed')AC.resume().catch(()=>{});}catch(e){}});
+// iOS can interrupt the audio for a call or another app and keep it stopped until a gesture: the next tap or key brings it back
+['pointerup','keydown'].forEach(n=>addEventListener(n,()=>{if(AC&&musicOn&&uiMode!=='orbit'&&!document.hidden&&AC.state!=='running'&&AC.state!=='closed')AC.resume().catch(()=>{});},{passive:true}));
+// If moving frames keep coming late, the photo look drops a step first (from about 45 frames a second), and only past
+// 40 ms a frame does the picture get coarser, down to one pixel per CSS pixel. Lateness is judged against the screen's
+// own pace (vsync), learnt from frames that cost nothing: a battery saver's 30 fps or a 50 Hz screen is not a slow GPU.
 let lastFrame=0,frameAvg=16,slowFrames=0,fastFrames=0,wallMask=-1;const PR_MAX=pixelRatio;
+let vsync=16.7,vsyncN=0,lastTick=0,idleTick=false;const idleGaps=[];
+// moved: moving frames so far. A climb back up followed by a step down within 600 of them did not hold, so it is not
+// tried again: prCap for the resolution (until the next walk or tour), photoFloor per view for the photo look (its cost
+// differs inside, where it glows, and over the dollhouse)
+let moved=0,prCap=PR_MAX,prClimb=null;
 function adapt(now){
+  // each view keeps the level the photo look settled at there: it costs more inside, where it glows
+  const view=inside?'in':'out';
+  if(view!==lastView){
+    if(photo){photoLevel[lastView]=photo.parts.level;if(photoLevel[view]!==undefined)photo.level=photoLevel[view];}
+    lastView=view;photoClimbed=null;slowFrames=fastFrames=0;}
   const gap=lastFrame?now-lastFrame:0;lastFrame=now;
   if(!gap||gap>250||document.visibilityState!=='visible')return;
-  frameAvg+=(gap-frameAvg)*.05;
-  if(frameAvg>40&&pixelRatio>1){fastFrames=0;if(++slowFrames>90){slowFrames=0;frameAvg=16;pixelRatio=Math.max(1,pixelRatio-.25);renderer.setPixelRatio(pixelRatio);resize();}}
-  // and back up a step after a long spell of keeping up easily, so one heavy moment does not soften the view for good
-  else if(frameAvg<20&&pixelRatio<PR_MAX){slowFrames=0;if(++fastFrames>300){fastFrames=0;pixelRatio=Math.min(PR_MAX,pixelRatio+.25);renderer.setPixelRatio(pixelRatio);resize();}}
+  moved++;frameAvg+=(gap-frameAvg)*.05;
+  if(prClimb&&moved-prClimb.at>600)prClimb=null;   // held
+  if(photoClimbed&&moved-photoClimbed.at>600)photoClimbed=null;
+  const slow=Math.max(22,vsync*1.35),verySlow=Math.max(40,vsync*1.35),fast=Math.max(20,vsync*1.2);
+  const photoUp=photo?photo.heavierLevel:-1,canUp=photoUp>=0&&photoUp>=photoFloor[view];
+  // the photo look is judged only once the screen's pace is known
+  if(frameAvg>slow&&vsyncN>=6&&photo&&photo.canLighten){fastFrames=0;if(++slowFrames>90){slowFrames=0;frameAvg=vsync;
+    if(photoClimbed&&photoClimbed.view===view)photoFloor[view]=photoClimbed.level+1;
+    photoClimbed=null;photo.lighter();}}
+  else if(frameAvg>verySlow&&pixelRatio>1){fastFrames=0;if(++slowFrames>90){slowFrames=0;frameAvg=vsync;
+    if(prClimb)prCap=prClimb.from;prClimb=null;
+    pixelRatio=Math.max(1,pixelRatio-.25);renderer.setPixelRatio(pixelRatio);resize();}}
+  // and back up a step after a long spell of keeping up easily, in the reverse order, so one heavy moment does not spoil the view for good
+  else if(frameAvg<fast&&(pixelRatio<prCap||canUp)){slowFrames=0;if(++fastFrames>300){fastFrames=0;
+    if(pixelRatio<prCap){prClimb={from:pixelRatio,at:moved};pixelRatio=Math.min(prCap,pixelRatio+.25);renderer.setPixelRatio(pixelRatio);resize();}
+    else{photoClimbed={view,level:photoUp,at:moved};photo.heavier();}}}
   else slowFrames=fastFrames=0;}
 function frame(now){
   requestAnimationFrame(frame);
+  // the gap after a frame that drew nothing is the screen's own pace: six gaps in a row that agree (within 10%) set it;
+  // otherwise it is quick to learn a shorter one and slow to believe a longer one
+  if(idleTick&&lastTick&&now-lastTick<100){const g=now-lastTick;vsyncN++;idleGaps.push(g);if(idleGaps.length>6)idleGaps.shift();
+    const s=idleGaps.slice().sort((a,b)=>a-b),med=s[3];
+    if(s.length===6&&s[5]-s[0]<med*.2)vsync=med;else vsync+=(g-vsync)*(g<vsync?.3:.03);}
+  lastTick=now;idleTick=true;
   // the dollhouse at rest draws nothing; walking, the tour, camera flights and tweens draw every frame
-  if(!tween&&mode==='orbit'&&!needsRender&&!bakeDirty){lastFrame=0;return;}
-  needsRender=false;
+  if(!tween&&mode==='orbit'&&!needsRender&&!wantFrame&&!bakeDirty&&!photoMore){lastFrame=0;return;}
+  idleTick=false;
+  const asked=needsRender||bakeDirty;needsRender=wantFrame=false;
   if(tween){let u=Math.min(1,(now-tween.t0)/700);u=u*u*(3-2*u);const f=tween.from,a=tween.to;
     cam.az=f.az+tween.daz*u;cam.el=f.el+(a.el-f.el)*u;cam.d=f.d+(a.d-f.d)*u;
     cam.t.set(f.t.x+(a.t[0]-f.t.x)*u,f.t.y+(a.t[1]-f.t.y)*u,f.t.z+(a.t[2]-f.t.z)*u);if(u>=1)tween=null;}
@@ -914,14 +1118,19 @@ function frame(now){
   if(mask!==wallMask){wallMask=mask;shadowsChanged();proxies.forEach(m=>{if(m.userData.side)m.visible=shows(m.userData.side);});}
   dressG.visible=!hideS;dressE.visible=!hideE;
   wallG.children.forEach(w=>{w.visible=shows(w.userData.side);});
-  if(shadowsDirty){renderer.shadowMap.needsUpdate=true;shadowsDirty=false;}
+  let shade=false;if(shadowsDirty){renderer.shadowMap.needsUpdate=true;shadowsDirty=false;shade=true;}
   adapt(now);
-  renderer.render(scene,camera);
+  if(!photo){photoMore=false;renderer.render(scene,camera);return;}
+  // the photo look averages still frames, so it is told about anything that changes the picture other than the camera
+  photo.glow=inside;
+  photoMore=photo.render(asked||needsRender||shade||!!tween||mode==='fly'||kettle.left>0);
+  if(photo.drew!==1)lastFrame=0;   // only moving frames count: one that drew nothing, or refined the still picture, says nothing about speed
+  idleTick=photo.drew===0;
 }
 requestAnimationFrame(frame);
 // flat changes made from outside the panel (tests, the console) also redo the merge
 const api={};Object.keys(flat.api).forEach(k=>{const f=flat.api[k];api[k]=function(){const r=f.apply(flat.api,arguments);bakeDirty=true;shadowsChanged();return r;};});
-window.__apt={use,aimed,done,seat,THINGS,go,setStyle,cam,VIEWS,setReal,get real(){return realActive;},get mode(){return mode;},setTod,enterWalk,startTour,enterOrbit,tourSeek,walk,kd,scene,camera,get colliders(){return colliders;},buildColliders,renderer,
+window.__apt={use,aimed,done,seat,THINGS,go,setStyle,cam,VIEWS,setReal,get real(){return realActive;},get photo(){return photo;},get mode(){return mode;},setTod,enterWalk,startTour,enterOrbit,tourSeek,walk,kd,scene,camera,get colliders(){return colliders;},buildColliders,renderer,
   get proxies(){return proxies;},rebake,get pixelRatio(){return pixelRatio;},
   invalidate,shadowsChanged};   // scripts that change cam, THINGS or the scene directly ask for a frame (and a shadow redraw) with these
 Object.assign(window.__apt,api);
