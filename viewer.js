@@ -1,16 +1,100 @@
 /* The shared viewer. It draws the flat named by ?flat= in window.FLATS: dollhouse, walk mode, guided tour and things to use. */
 (function(){
-const FLAT=window.FLATS[new URLSearchParams(location.search).get('flat')]||window.FLATS.c,{w:W,d:D,h:H}=FLAT.size,[CX,CZ]=FLAT.center;
-document.title=FLAT.title;
-document.querySelector('aside').innerHTML=FLAT.panel;
-Object.keys(FLAT.card).forEach(k=>{document.querySelector('#welcome .'+k).textContent=FLAT.card[k];});
-if(!window.THREE){document.getElementById('err').style.display='grid';return;}
+// only the flat's own keys count, so ?flat=constructor and the like fall back instead of crashing
+const QS=new URLSearchParams(location.search),FKEY=(QS.get('flat')||'c').toLowerCase(),FOUND=Object.prototype.hasOwnProperty.call(window.FLATS,FKEY);
+if(!FOUND)console.warn('No flat called "'+FKEY+'", showing unit C.');
+const FLAT=FOUND?window.FLATS[FKEY]:window.FLATS.c,{w:W,d:D,h:H}=FLAT.size,[CX,CZ]=FLAT.center;
+// language: ?lang= first, then the one saved under localStorage 'bair.lang' (set here, or by any page that shares the key). A flat only switches if it has its own words in
+// that language (i18n.<lang> in its file), so a half-translated page never appears; unit C, for one, stays in English.
+const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){}return null;};
+// Only languages that really exist count (own keys, as with ?flat=), so ?lang=constructor or a typo neither wins nor gets saved.
+// The visitor's choice is kept even on a flat that has to stay in English, so their way back and onward keeps it.
+const own=(o,k)=>!!o&&Object.prototype.hasOwnProperty.call(o,k),known=k=>k==='en'||own(window.I18N,k);
+const QL=(QS.get('lang')||'').toLowerCase(),SL=(store('bair.lang')||'').toLowerCase();
+const ASKED=known(QL)?QL:known(SL)?SL:'en',PACK=own(window.I18N,ASKED)?window.I18N[ASKED]:null,LOC=own(FLAT.i18n,ASKED)?FLAT.i18n[ASKED]:null;
+const LANG=ASKED!=='en'&&PACK&&LOC?ASKED:'en',L=LANG==='en'?{}:LOC;
+if(QL&&QL===ASKED)store('bair.lang',ASKED);
+const WORDS=Object.assign({},PACK&&LANG!=='en'?PACK.words:{},L.words);
+// English text in, this page's language out; text with no translation stays English
+function tr(s,vars){if(typeof s!=='string')return s;
+  let o=Object.prototype.hasOwnProperty.call(WORDS,s)?WORDS[s]:LANG!=='en'&&PACK.fix?PACK.fix(s):s;
+  return vars?o.replace(/\{(\w+)\}/g,(m,k)=>vars[k]):o;}
+document.documentElement.lang=LANG;
+document.title=L.title||FLAT.title;
+document.querySelector('aside').innerHTML=L.panel||FLAT.panel;
+// links to other flats carry the visitor's language, which matters when the browser keeps no storage
+document.querySelectorAll('aside a[href^="?flat="]').forEach(a=>{const p=new URLSearchParams(a.getAttribute('href'));if(!p.has('lang'))p.set('lang',ASKED);a.setAttribute('href','?'+p);});
+const CARD=Object.assign({},FLAT.card,L.card);
+// a line with an icon keeps it: the text goes in its span
+Object.keys(CARD).forEach(k=>{const e=document.querySelector('#welcome .'+k);(e.querySelector('span')||e).textContent=CARD[k];});
+// the page's own labels carry data-t; only their first run of text is swapped, so a count or key cap inside stays
+document.querySelectorAll('[data-t]').forEach(e=>{const n=[...e.childNodes].find(c=>c.nodeType===3&&c.nodeValue.trim());
+  if(n)n.nodeValue=n.nodeValue.replace(n.nodeValue.trim(),tr(n.nodeValue.trim()));});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+const ic=k=>'<svg class="i" aria-hidden="true"><use href="#i-'+k+'"/></svg>';
+/* the panel: the flat's own words, set out as the controls redesign draws them. The flat files stay as they are;
+   only the order and the decoration change here, so every word in them shows as written. */
+const aside=document.querySelector('aside');
+(()=>{
+  // top row: the languages this flat has, as a two-part switch, and the button that folds the panel away
+  const top=document.createElement('div');top.className='ptop';
+  const langs=Object.keys(FLAT.i18n||{}).filter(k=>own(window.I18N,k)).concat('en');
+  if(langs.length>1){const nav=document.createElement('nav'),q=k=>{const p=new URLSearchParams(location.search);p.set('lang',k);return '?'+p;};
+    nav.className='langs';nav.setAttribute('aria-label',tr('Language'));
+    nav.innerHTML=langs.map(k=>'<a href="'+q(k)+'" hreflang="'+k+'" lang="'+k+'"'+(k===LANG?' aria-current="true"':'')+'>'+(k==='en'?'English':esc(window.I18N[k].name))+'</a>').join('');
+    top.appendChild(nav);}
+  top.insertAdjacentHTML('beforeend','<button id="bHide" class="ib" data-ui aria-pressed="false" aria-controls="panel" aria-label="'+esc(tr('Hide panel'))+'" title="'+esc(tr('Hide panel'))+'">'+ic('right')+'</button>');
+  aside.prepend(top);
+  // on phones the panel is a sheet: a handle to pull it up, named for the rooms it lists
+  const roomsH=[...aside.querySelectorAll('section')].find(s=>s.querySelector('table'));
+  aside.insertAdjacentHTML('afterbegin','<button class="grab" id="grab" data-ui aria-expanded="false" aria-controls="panel" aria-label="'+esc((roomsH&&roomsH.querySelector('h2')||aside.querySelector('h1')).textContent.trim())+'"></button>');
+  // a link to another flat becomes a quiet row with an arrow
+  aside.querySelectorAll('.sub>a[href^="?flat="]').forEach(a=>{a.classList.add('go');a.insertAdjacentHTML('beforeend',ic('arrow'));a.parentNode.classList.add('gop');});
+  const head=aside.querySelector('header');
+  // where the time of day goes on a phone, under the flat's name (empty, and hidden, on a computer)
+  head.querySelector('h1').insertAdjacentHTML('afterend','<div id="todSlot"></div>');
+  // things to try, filled in with the goals further down; shown while walking
+  head.insertAdjacentHTML('afterend','<section id="try"><h2 tabindex="-1"><span>'+esc(tr('Things to try'))+'</span><span class="n"></span></h2><div class="prog"><i></i></div><ul class="goals"></ul></section>');
+  // view: two buttons with icons, and the labels as a switch
+  const vb=aside.querySelectorAll('#views button');if(vb[0])vb[0].insertAdjacentHTML('afterbegin',ic('over'));if(vb[1])vb[1].insertAdjacentHTML('afterbegin',ic('top'));
+  const bl=el('bLabels');if(bl){bl.className='swrow';bl.innerHTML='<span>'+ic('tag')+'<span>'+bl.innerHTML+'</span></span><i class="knob"></i>';}
+  // rooms: a list with a bar for each room's size against the biggest, and their total
+  aside.querySelectorAll('table').forEach(t=>{const rows=[...t.rows].filter(r=>r.cells.length===2);if(!rows.length)return;
+    const data=rows.map(r=>({name:r.cells[0].textContent.trim(),area:r.cells[1].textContent.trim(),n:parseFloat(r.cells[1].textContent)||0}));
+    const max=Math.max.apply(null,data.map(d=>d.n))||1,unit=(data[0].area.match(/[^\d.,\s][^\d]*$/)||[''])[0].trim();
+    const ul=document.createElement('ul');ul.className='rooms';
+    ul.innerHTML=data.map(d=>'<li data-room="'+esc(d.name)+'"><b>'+esc(d.name)+'</b><span class="a">'+esc(d.area)+'</span><i aria-hidden="true" style="--w:'+(d.n/max*100).toFixed(1)+'%"></i></li>').join('');
+    const tot=document.createElement('p');tot.className='tot';
+    tot.innerHTML='<span>'+esc(tr('Total'))+'</span><span>'+data.reduce((s,d)=>s+d.n,0).toFixed(2)+(unit?' '+esc(unit):'')+'</span>';
+    t.replaceWith(ul);ul.after(tot);});
+  aside.querySelectorAll('.note').forEach(n=>n.insertAdjacentHTML('afterbegin',ic('info')));
+  function el(id){return document.getElementById(id);}
+})();
+// without a 3D view the welcome card's buttons would do nothing, so put the message in its place
+function fail(msg){const e=document.getElementById('err');if(msg)e.textContent=msg;e.style.display='grid';document.getElementById('welcome').hidden=true;document.body.classList.add('no3d');}
+if(!window.THREE){fail(tr('The 3D library could not be loaded. Check your connection and reload the page.'));return;}
 const canvas=document.getElementById('c'), stage=document.getElementById('stage');
+const calm=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+// phones and small laptops get a lighter renderer: lower resolution, no multisampling at high density, smaller shadow map
+const DPR=window.devicePixelRatio||1,LOWQ=!!(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||(navigator.hardwareConcurrency||8)<=4;
 let renderer;
-try{renderer=new THREE.WebGLRenderer({canvas,antialias:true});}catch(e){document.getElementById('err').style.display='grid';return;}
-renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
-renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const AA=!(LOWQ&&DPR>=1.5);
+try{renderer=new THREE.WebGLRenderer({canvas,antialias:AA});}catch(e){fail();return;}
+let pixelRatio=Math.min(DPR,LOWQ?1.5:2);renderer.setPixelRatio(pixelRatio);
+const ANISO=Math.min(LOWQ?2:8,renderer.capabilities.getMaxAnisotropy());
+// the shadow map is redrawn only when something that casts or receives a shadow changes (see shadowsChanged)
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate=false;
 renderer.outputEncoding=THREE.sRGBEncoding;
+// After the GPU drops and restores the context, everything that was drawn into a GPU texture is gone: the shadow map
+// and the realistic-lighting environment map. Build them again and draw a frame. (Meshes and images re-upload by themselves.)
+canvas.addEventListener('webglcontextrestored',()=>{
+  if(envRT){envRT=null;if(realActive){makeEnv();scene.environment=envRT.texture;}}
+  if(photo)photo.reset();else if(realActive)makePhoto();   // one turned on while the context was gone starts now
+  shadowsChanged();});
+// draw only when something changed; walking, the tour and camera flights draw every frame
+let needsRender=true,shadowsDirty=true,bakeDirty=true;   // bakeDirty: the merged meshes are stale (see rebake)
+function invalidate(){needsRender=true;}
+function shadowsChanged(){shadowsDirty=true;needsRender=true;}
 
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(40,1,0.1,100);
@@ -57,7 +141,7 @@ mat('kBlack',{color:'#1a1b1f',roughness:.72}); mat('kOak',{color:'#c79d6a',rough
 /* surface textures, drawn in code; box() maps them in metres so the grain keeps one size on every piece */
 mat('ceramic',{color:'#f6f6f4',roughness:.18,side:THREE.DoubleSide}); mat('bathTile',{color:'#eef0f2',roughness:.25}); mat('curtain',{color:'#c9c5bd',roughness:.95,side:THREE.DoubleSide}); mat('throw',{color:'#8d8478',roughness:.98});
 let noise=11;const rnd=()=>(noise=(noise*16807)%2147483647)/2147483647;
-function surface(size,metres,draw){const t=canvasTex(size,size,draw);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(1/metres,1/metres);t.anisotropy=8;return t;}
+function surface(size,metres,draw){const t=canvasTex(size,size,draw);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(1/metres,1/metres);t.anisotropy=ANISO;return t;}
 const grey=(v,a)=>'rgba('+v+','+v+','+v+','+(a==null?1:a)+')';
 function streaks(g,x0,y0,w,h,n){for(let i=0;i<n;i++){const y=y0+2+rnd()*(h-4),len=w*(.3+rnd()*.7),x=x0+rnd()*(w-len);
   g.strokeStyle=grey(90,.08+rnd()*.14);g.lineWidth=.6+rnd()*1.6;g.beginPath();g.moveTo(x,y);g.bezierCurveTo(x+len*.3,y+rnd()*5-2.5,x+len*.7,y+rnd()*5-2.5,x+len,y);g.stroke();}}
@@ -79,6 +163,8 @@ const tiles=surface(256,.6,g=>{for(let i=0;i<2;i++)for(let j=0;j<2;j++){g.fillSt
 
 /* ---------- helpers ---------- */
 const root=new THREE.Group();scene.add(root);
+// groups that move or change on their own (walls, curtains, doors) are never merged for drawing (see rebake)
+const LIVE=new Set();
 // edge radius in metres by material; walls, floors, rugs and the abutting worktop pieces stay sharp
 const ROUND={sofa:.07,fabric:.05,accent:.025,white:.02,black:.01,metal:.012,wood:.008,woodDark:.008,cabinet:.008,kBlack:.008};
 function roundedBox(w,h,d,r){
@@ -144,7 +230,7 @@ function plant(x,z,h,par){cyl(x,z,.14,0,.3,'pot',par,.17);cyl(x,z,.155,.3,.305,'
 const mirrors=[];
 function mirror(w,h,x,y,z,ry,par){if(!THREE.Reflector)return;
   const m=new THREE.Reflector(new THREE.PlaneGeometry(w,h),{textureWidth:512,textureHeight:768,color:0x7f7f7f,clipBias:.003});
-  m.getRenderTarget().texture.encoding=THREE.sRGBEncoding;m.position.set(x,y,z);m.rotation.y=ry;m.visible=false;par.add(m);mirrors.push(m);}
+  m.getRenderTarget().texture.encoding=THREE.sRGBEncoding;m.position.set(x,y,z);m.rotation.y=ry;m.visible=false;m.userData.mirror=true;par.add(m);mirrors.push(m);}
 // gaming chair facing -z: five-spoke base on casters, bolstered seat and back, headrest, arms
 function gamingChair(g){
   for(let i=0;i<5;i++){const spoke=new THREE.Group();spoke.rotation.y=i*Math.PI*.4;g.add(spoke);
@@ -172,7 +258,7 @@ function chair(cx,cz,rot,m){const g=new THREE.Group();g.position.set(cx,0,cz);g.
 
 /* ---------- walls (rebuilt when height changes) ---------- */
 const LOW=1.15;let fullWalls=true;
-const wallG=new THREE.Group();
+const wallG=new THREE.Group();LIVE.add(wallG);
 let WALLS=[],wallShown=()=>true;
 /* trim and fittings: listed like walls, so they are cut down and hidden together with the walls */
 const TRIM=[];
@@ -184,6 +270,7 @@ function plate(x,z,y,nx,nz,socket,side){
   if(socket)[-.016,.016].forEach(u=>part(u,.006,.006,.01,'black'));else part(0,.022,.028,.013,'trim');
 }
 function buildWalls(){
+  shadowsChanged();bakeDirty=true;
   while(wallG.children.length){const c=wallG.children.pop();c.geometry.dispose();}
   const top=fullWalls?H:LOW;
   const put=(x0,z0,x1,z1,y0,y1,m,side)=>{y1=Math.min(y1,top);if(y1-y0<.005)return;
@@ -198,7 +285,7 @@ function walls(list,shown){WALLS=list;wallShown=shown;root.add(wallG);buildWalls
 
 /* ---------- lived-in things ---------- */
 // hangings on the south or east side, hidden along with that wall
-const dressG=new THREE.Group(),dressE=new THREE.Group();
+const dressG=new THREE.Group(),dressE=new THREE.Group();LIVE.add(dressG);LIVE.add(dressE);
 function curtain(x0,x1,at,side){const w=x1-x0,g0=side==='E'?dressE:dressG,g=new THREE.PlaneGeometry(w,2.3,40,1),p=g.attributes.position;
   for(let i=0;i<p.count;i++)p.setZ(i,.025*Math.sin((p.getX(i)/w+.5)*Math.PI*8));
   g.computeVertexNormals();const uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*w*1.8,uv.getY(i)*2.3);
@@ -223,19 +310,25 @@ function framed(x,z,w,y,h,art,par){box(x,z-.03,x+.022,z+w+.03,y-.03,y+h+.03,'bla
 /* ---------- lights ---------- */
 const hemi=new THREE.HemisphereLight(0xffffff,0x8a8378,.5);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xfff4e2,1);sun.position.set(-2,11,13);sun.target.position.set(CX,0,CZ);
-sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+sun.castShadow=true;sun.shadow.mapSize.setScalar(LOWQ?1024:2048);
 const sc=sun.shadow.camera;sc.left=-7;sc.right=7;sc.top=7;sc.bottom=-7;sc.near=1;sc.far=40;sun.shadow.bias=-.0006;sun.shadow.radius=3;
 scene.add(sun,sun.target);
 const fill=new THREE.DirectionalLight(0xdfe8ff,.15);fill.position.set(9,6,-5);scene.add(fill);
 
 /* ---------- room labels ---------- */
 const labelG=new THREE.Group();root.add(labelG);
-function label(t1,t2,x,z,y){const c=document.createElement('canvas');c.width=512;c.height=160;const g=c.getContext('2d');
+const labels=[],LABEL_FONTS=['600 54px "IBM Plex Sans"','500 42px "IBM Plex Sans"'];
+function drawLabel(l){const g=l.g;g.clearRect(0,0,512,160);
   g.fillStyle='rgba(15,26,43,.86)';const r=28;g.beginPath();g.moveTo(r,8);g.arcTo(504,8,504,152,r);g.arcTo(504,152,8,152,r);g.arcTo(8,152,8,8,r);g.arcTo(8,8,504,8,r);g.fill();
-  g.textAlign='center';g.fillStyle='#fff';g.font='600 54px "IBM Plex Sans",sans-serif';g.fillText(t1,256,72);
-  g.fillStyle='#f39a1f';g.font='500 42px "IBM Plex Sans",sans-serif';g.fillText(t2,256,128);
-  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,transparent:true,toneMapped:false}));
+  g.textAlign='center';g.fillStyle='#fff';g.font=LABEL_FONTS[0]+',sans-serif';g.fillText(l.t1,256,72);
+  g.fillStyle='#f39a1f';g.font=LABEL_FONTS[1]+',sans-serif';g.fillText(l.t2,256,128);}
+function label(t1,t2,x,z,y){t1=tr(t1);t2=tr(t2);const c=document.createElement('canvas');c.width=512;c.height=160;
+  const l={g:c.getContext('2d'),t1,t2,tex:new THREE.CanvasTexture(c)};drawLabel(l);labels.push(l);
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:l.tex,depthTest:false,transparent:true,toneMapped:false}));
   s.scale.set(1.15,.36,1);s.position.set(x,y||2.05,z);s.renderOrder=10;labelG.add(s);}
+// the labels are drawn before the web font arrives, so draw them again once it has
+if(document.fonts&&document.fonts.load)Promise.all(LABEL_FONTS.map(f=>document.fonts.load(f,'Aa1²АаӨөҮү')))
+  .then(()=>{labels.forEach(l=>{drawLabel(l);l.tex.needsUpdate=true;});invalidate();}).catch(()=>{});
 
 /* ---------- camera control ---------- */
 const VIEWS=FLAT.views,o=VIEWS.over;
@@ -254,7 +347,7 @@ function pan(dx,dy){const k=cam.d*.0012;const r=new THREE.Vector3(Math.cos(cam.a
   cam.t.addScaledVector(r,-dx*k).addScaledVector(f,-dy*k);cam.t.x=Math.max(-2,Math.min(W+2,cam.t.x));cam.t.z=Math.max(-2,Math.min(D+3.25,cam.t.z));}
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('pointerdown',e=>{if(document.pointerLockElement===canvas)return;canvas.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY,b:e.button,s:e.shiftKey});tween=null;lastPinch=0;lastMid=null;});
-canvas.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+canvas.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(!p)return;invalidate();const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
   if(mode!=='orbit'){if(mode==='walk'){walk.yaw+=dx*.0045;walk.pit=Math.max(-1.2,Math.min(1.2,walk.pit+dy*.0035));}return;}
   if(ptrs.size===1){if(p.b===2||p.s)pan(dx,dy);else{cam.az-=dx*.006;cam.el=Math.max(.08,Math.min(1.555,cam.el+dy*.005));}}
   else if(ptrs.size===2){const a=[...ptrs.values()];const dist=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);const mid={x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2};
@@ -271,7 +364,7 @@ Object.keys(STYLES).forEach(k=>{const s=STYLES[k];const b=document.createElement
 function setStyle(k){current=k;const s=STYLES[k];
   ['floor','tile','wall','wood','woodDark','sofa','rug','fabric','accent','counter','cabinet'].forEach(n=>M[n].color.set(s[n]));
   M.led.emissive.set(s.led);M.led.color.set(s.led);
-  scene.background=new THREE.Color(s.bg);sun.intensity=s.sun;hemi.intensity=k==='dark'?.5:.5;if(todReady)applyTod();
+  scene.background=new THREE.Color(s.bg);sun.intensity=s.sun;hemi.intensity=k==='dark'?.5:.5;if(todReady)applyTod();invalidate();
   if(sEl){document.getElementById('desc').textContent=s.desc;
     sEl.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===k));}}
 document.getElementById('views').addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(b.dataset.v);});
@@ -298,12 +391,12 @@ box(-.2,-.2,W+.2,D+.2,H,H+.1,'ceil',ceilG);
 const discs=FLAT.ceilingDiscs.map(p=>{
   const d=cyl(p[0],p[1],.13,H-.035,H,'ceilLight',ceilG);d.castShadow=false;d.material=M.ceilLight.clone();return{mesh:d,room:p[2]};});
 const LAMPS=FLAT.lamps.map(p=>{const l=new THREE.PointLight(0xffd9a0,0,6.5,1.4);l.position.set(p[0],2.2,p[1]);scene.add(l);return l;});
-const ROOMS=FLAT.rooms;
+const ROOMS=FLAT.rooms,ROOM_NAMES=L.rooms||ROOMS;
 const lights={switched:ROOMS.map(()=>null),night:0};   // null: the room follows the time of day
 const lit=i=>lights.switched[i]===null?lights.night>.05:lights.switched[i];
 function lightRooms(){const n=lights.night;
   LAMPS.forEach((l,i)=>{const sw=lights.switched[i];l.intensity=sw===null?.95*n:sw?.4+.55*n:0;});
-  discs.forEach(d=>{d.mesh.material.emissiveIntensity=lit(d.room)?(lights.switched[d.room]?.9+1.8*n:.25+2.4*n):.06;});}
+  discs.forEach(d=>{d.mesh.material.emissiveIntensity=lit(d.room)?(lights.switched[d.room]?.9+1.8*n:.25+2.4*n):.06;});invalidate();}
 
 /* view from the windows: an invented skyline with mountains behind it, only drawn while inside */
 const viewG=new THREE.Group();viewG.visible=false;scene.add(viewG);
@@ -356,9 +449,10 @@ const C_NIGHT=new THREE.Color('#0a0f1c'),C_DUSK=new THREE.Color('#e8a77c'),C_SUN
 const C_HEMI_D=new THREE.Color('#ffffff'),C_HEMI_N=new THREE.Color('#8fa0d4'),C_GR_D=new THREE.Color('#8a8378'),C_GR_N=new THREE.Color('#1a1d2b');
 const C_FILL_D=new THREE.Color('#dfe8ff'),C_FILL_N=new THREE.Color('#6f86d0');
 const tmpC=new THREE.Color(),sunDir=new THREE.Vector3();
-function phaseName(h){return h<5.8?'Night':h<8?'Sunrise':h<11?'Morning':h<14?'Midday':h<17.5?'Afternoon':h<19?'Sunset':h<20.5?'Dusk':'Night';}
+function phaseName(h){return tr(h<5.8?'Night':h<8?'Sunrise':h<11?'Morning':h<14?'Midday':h<17.5?'Afternoon':h<19?'Sunset':h<20.5?'Dusk':'Night');}
 function fmtTime(h){const m=Math.round(h*60),hh=Math.floor(m/60)%24,mm=m%60;return (hh<10?'0':'')+hh+':'+(mm<10?'0':'')+mm;}
 function applyTod(){
+  shadowsChanged();
   const h=tod,RISE=6.5,SET=18.5;
   const el=(h>RISE&&h<SET)?Math.sin((h-RISE)/(SET-RISE)*Math.PI):0;          // 0..1 sun height
   const dl=sstep(Math.min((h-5.8)/1.4,(19.6-h)/1.4));                       // 0 night .. 1 full day
@@ -379,6 +473,7 @@ function applyTod(){
   paintView(dl,el,night);
   M.lamp.emissiveIntensity=.9+1.4*night;
   el$('todO').textContent=fmtTime(h)+' · '+phaseName(h);
+  el$('todR').style.setProperty('--p',((h-5)/18*100).toFixed(1)+'%');   // the track is orange up to the thumb
   syncCeil();
 }
 function setTod(h){tod=h;el$('todR').value=h;applyTod();}
@@ -386,10 +481,29 @@ el$('todR').addEventListener('input',e=>{tod=parseFloat(e.target.value);applyTod
 function syncCeil(){
   const p=camera.position;
   const inRoom=mode!=='orbit'&&p.y<H-.03&&p.x>-.1&&p.x<W+.1&&p.z>-.1&&p.z<D+.1;
-  if(ceilG.visible!==inRoom){ceilG.visible=viewG.visible=inRoom;mirrors.forEach(m=>{m.visible=inRoom;});}
+  // the ceiling casts the sun's shadow, so the shadow map changes when it comes and goes
+  if(ceilG.visible!==inRoom){ceilG.visible=viewG.visible=inRoom;shadowsChanged();gateMirrors(inRoom,true);}
+  else if(inRoom)gateMirrors(true,false);
   const direct=todBase.sun*(inRoom&&realActive?1.9:1);if(sun.intensity!==direct)sun.intensity=direct;
   // the reflected room light adds to the hemisphere light, so turn the latter down
   const hi=todBase.hemi*(realActive?.5:inRoom?1.7:1);if(hemi.intensity!==hi)hemi.intensity=hi;
+}
+// each mirror draws the whole scene again, so draw only the ones you could see: near, facing you and not behind a wall.
+// Checked every sixth frame at the mirror's middle and four corners, so a mirror seen past a door edge still shows.
+const mPos=new THREE.Vector3(),mNor=new THREE.Vector3(),mTo=new THREE.Vector3(),mRay=new THREE.Raycaster();mRay.layers.enableAll();let mTick=0;const MIR_FAR=Math.hypot(W,D)+.5;   // seen through a doorway, a mirror can be anywhere in the flat   // walls merged for drawing sit on layer 1, so look at every layer
+function gateMirrors(inRoom,now){
+  if(!inRoom){mirrors.forEach(m=>{m.visible=false;});return;}
+  mTick=(mTick+1)%6;if(mTick&&!now)return;
+  const solid=wallG.children.filter(c=>c.material!==M.glass);
+  mirrors.forEach(m=>{
+    m.getWorldPosition(mPos);mNor.set(0,0,1).transformDirection(m.matrixWorld);mTo.subVectors(camera.position,mPos);
+    let see=mTo.length()<MIR_FAR&&mTo.dot(mNor)>0;
+    if(see){const hw=m.geometry.parameters.width*.45,hh=m.geometry.parameters.height*.45;see=false;
+      for(const c of [[0,0],[-hw,-hh],[hw,-hh],[-hw,hh],[hw,hh]]){
+        mPos.set(c[0],c[1],0).applyMatrix4(m.matrixWorld);mTo.subVectors(mPos,camera.position);const d=mTo.length();
+        mRay.set(camera.position,mTo.divideScalar(d));mRay.far=Math.max(0,d-.05);
+        if(!mRay.intersectObjects(solid).length){see=true;break;}}}
+    if(m.visible!==see){m.visible=see;invalidate();}});
 }
 
 /* camera poses and flights */
@@ -403,7 +517,8 @@ function applyPose(p){
 function orbitPose(a){const ce=Math.cos(a.el);const px=a.t[0]+a.d*ce*Math.sin(a.az),py=a.t[1]+a.d*Math.sin(a.el),pz=a.t[2]+a.d*ce*Math.cos(a.az);
   const dx=a.t[0]-px,dy=a.t[1]-py,dz=a.t[2]-pz;return{x:px,y:py,z:pz,yaw:Math.atan2(dx,dz),pit:Math.atan2(dy,Math.hypot(dx,dz)),fov:40};}
 let fly=null,lastNow=0,inside=false,savedFull=false,savedLab=true;
-function flyTo(to,dur,done){fly={from:curPose(),to:to,t0:performance.now(),dur:Math.max(1,dur),done:done};mode='fly';}
+// dur is in seconds; with reduced motion the camera cuts straight to the end
+function flyTo(to,dur,done){fly={from:curPose(),to:to,t0:performance.now(),dur:calm?1:Math.max(1,dur*1000),done:done};mode='fly';}
 function prepInside(){if(inside)return;inside=true;savedFull=fullWalls;savedLab=labelG.visible;fullWalls=true;labelG.visible=false;buildWalls();bW.setAttribute('aria-pressed',true);bL.setAttribute('aria-pressed',false);setReal();}
 function restoreOutside(){if(!inside)return;inside=false;fullWalls=savedFull;labelG.visible=savedLab;buildWalls();bW.setAttribute('aria-pressed',fullWalls);bL.setAttribute('aria-pressed',labelG.visible);camera.fov=40;camera.updateProjectionMatrix();setReal();}
 
@@ -414,14 +529,32 @@ let colliders=[],colT=0;
 function isVis(o){for(;o;o=o.parent)if(!o.visible&&o.parent!==wallG)return false;return true;}
 function buildColliders(){
   colliders=[];const b=new THREE.Box3();scene.updateMatrixWorld();
-  scene.traverse(o=>{if(!o.isMesh)return;for(let p=o;p;p=p.parent)if(p===ceilG)return;if(!isVis(o))return;
-    b.setFromObject(o);if(b.min.y>.45||b.max.y<.5)return;if(b.max.x-b.min.x>W+.5||b.max.z-b.min.z>D+.75)return;
-    colliders.push([b.min.x,b.max.x,b.min.z,b.max.z,b.min.y]);});
+  scene.traverse(o=>{if(!o.isMesh||o.userData.proxy||o.userData.mirror)return;for(let p=o;p;p=p.parent)if(p===ceilG)return;if(!isVis(o))return;
+    // anything you could bump into between ankle and chest height; rugs, skirting and wall cupboards stay out
+    b.setFromObject(o);if(b.max.y<.1||b.min.y>1.3)return;if(b.max.x-b.min.x>W+.5||b.max.z-b.min.z>D+.75)return;
+    // the sixth value marks a full-height wall piece, which unstick() will not move you through
+    colliders.push([b.min.x,b.max.x,b.min.z,b.max.z,b.min.y,o.parent===wallG&&b.max.y-b.min.y>1.5?1:0]);});
   if(realActive)buildAO();
 }
 function blocked(x,z){const r=.2;if(x<.25||x>W-.25||z<.25||z>D-.25)return true;for(let i=0;i<colliders.length;i++){const c=colliders[i];if(x>c[0]-r&&x<c[1]+r&&z>c[2]-r&&z<c[3]+r)return true;}return false;}
+// does the straight line from (x0,z0) to (x1,z1) cross a full-height wall? (slab test on each wall's footprint)
+function crossesWall(x0,z0,x1,z1){const dx=x1-x0,dz=z1-z0;
+  for(let i=0;i<colliders.length;i++){const c=colliders[i];if(!c[5])continue;let t0=0,t1=1;
+    for(const [p,d,lo,hi] of [[x0,dx,c[0],c[1]],[z0,dz,c[2],c[3]]]){
+      if(Math.abs(d)<1e-9){if(p<lo||p>hi){t0=2;break;}continue;}
+      let u=(lo-p)/d,v=(hi-p)/d;if(u>v){const s=u;u=v;v=s;}t0=Math.max(t0,u);t1=Math.min(t1,v);if(t0>t1)break;}
+    if(t0<=t1)return true;}
+  return false;}
+// a layout change, an opened door or the tour can leave you inside furniture: step to the nearest free spot you could
+// walk to without going through a wall; only if there is none within 4 m, take the nearest free spot within 2.5 m
+function unstick(){if(!blocked(walk.x,walk.z))return;let fx=null,fz=0;
+  for(let r=.05;r<=4;r+=.05)for(let a=0;a<6.283;a+=.15){const x=walk.x+Math.cos(a)*r,z=walk.z+Math.sin(a)*r;if(blocked(x,z))continue;
+    if(!crossesWall(walk.x,walk.z,x,z)){walk.x=x;walk.z=z;return;}
+    if(fx===null&&r<=2.5){fx=x;fz=z;}}
+  if(fx!==null){walk.x=fx;walk.z=fz;}}
 function walkStep(dt){
   colT+=dt;if(colT>1){colT=0;buildColliders();}
+  if(!seat.thing&&seat.k===0)unstick();
   walk.yaw+=(kd.l-kd.r)*1.8*dt;
   let f=kd.w-kd.s-joy.y,s=kd.d-kd.a+joy.x;const m=Math.hypot(f,s);if(m>1){f/=m;s/=m;}
   const v=(kd.run?2.6:1.5)*dt,sy=Math.sin(walk.yaw),cy=Math.cos(walk.yaw);
@@ -458,6 +591,7 @@ const mini=el$('mini'),mg=mini.getContext('2d');
 const MINI=Math.min(18,140/Math.max(W,D));   // pixels per metre
 mini.width=Math.ceil(W*MINI+16);mini.height=Math.ceil(D*MINI+16);
 mini.style.width=mini.width+'px';mini.style.height=mini.height+'px';
+document.documentElement.style.setProperty('--mini-h',mini.height+'px');   // a touch screen's use button sits above it
 function drawMini(px,pz,yaw){
   const S=MINI,ox=8,oz=8;mg.clearRect(0,0,mini.width,mini.height);
   mg.fillStyle='rgba(15,26,43,.84)';mg.fillRect(0,0,mini.width,mini.height);
@@ -484,55 +618,97 @@ function tourPose(f){f=Math.max(0,Math.min(T_END,f));let i=0;while(i<TK.length-2
 const DW=FLAT.tour.pauses,CR=.04;
 function realToFilm(r){let f=0,t=0;for(const d of DW){const run=d[0]-f;if(r<=t+run)return f+(r-t);t+=run;f=d[0];if(r<=t+d[1])return f+(r-t)*CR;t+=d[1];f+=d[1]*CR;}return f+(r-t);}
 function filmToReal(F){let f=0,t=0;for(const d of DW){if(F<=d[0])return t+(F-f);t+=d[0]-f;f=d[0];t+=d[1];f+=d[1]*CR;}return t+(F-f);}
-const CHAP=FLAT.tour.chapters;
-const capName=el$('capName'),capArea=el$('capArea'),capText=el$('capText'),chipsEl=el$('capChips'),bPause=el$('bPause');
-CHAP.forEach((c,i)=>{const b=document.createElement('button');b.textContent=c.name;b.addEventListener('click',()=>{tourR=filmToReal(c.f);tourPaused=false;bPause.textContent='Pause';});chipsEl.appendChild(b);});
-let tourR=0,tourPaused=false,curCh=-1;
-function setChapter(i){if(i===curCh)return;curCh=i;const c=CHAP[i];capName.textContent=c.name;capArea.textContent=c.area;capText.textContent=c.txt;
-  [...chipsEl.children].forEach((b,j)=>b.setAttribute('aria-current',j===i));}
+const CHAP=FLAT.tour.chapters.map((c,i)=>Object.assign({},c,(L.chapters||[])[i],{area:tr(c.area)}));
+const capName=el$('capName'),capArea=el$('capArea'),capText=el$('capText'),capCount=el$('capCount'),chipsEl=el$('capChips'),bPause=el$('bPause');
+// a step for each room: the ones seen are orange, the current one fills as the tour goes through it, and a click goes there
+chipsEl.style.setProperty('--n',CHAP.length);
+CHAP.forEach((c,i)=>{const li=document.createElement('li'),b=document.createElement('button');b.innerHTML='<i></i>';
+  b.setAttribute('aria-label',c.name);b.title=c.name;b.addEventListener('click',()=>{tourR=filmToReal(c.f);tourPaused=false;pauseUI();});
+  li.appendChild(b);chipsEl.appendChild(li);});
+const steps=[...chipsEl.querySelectorAll('button')];
+let tourR=0,tourPaused=false,curCh=-1,chP=-1;
+function pauseUI(){bPause.lastChild.textContent=tr(tourPaused?'Play':'Pause');bPause.classList.toggle('paused',tourPaused);}
+// the room the tour is in is marked in the panel's list too; the tour's chapters are named as the list names its rooms
+function markRoom(name){aside.querySelectorAll('.rooms li').forEach(li=>{const on=name!=null&&li.dataset.room===name;li.classList.toggle('now',on);
+  if(on)li.setAttribute('aria-current','true');else li.removeAttribute('aria-current');});}
+function setChapter(i){if(i===curCh)return;curCh=i;chP=-1;const c=CHAP[i];capName.textContent=c.name;capArea.textContent=c.area;capText.textContent=c.txt;
+  capCount.textContent=(i+1)+'/'+CHAP.length;
+  steps.forEach((b,j)=>{b.className=j<i?'done':j===i?'now':'';if(j===i)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');});
+  chipsEl.style.setProperty('--p','0%');markRoom(c.name);}
 function chapterAt(f){let i=0;CHAP.forEach((c,j)=>{if(f>=c.f)i=j;});return i;}
 function tourStep(dt){
   if(!tourPaused)tourR+=dt;const f=realToFilm(tourR);
   if(f>=T_END-.01){enterOrbit();return;}
   applyPose(tourPose(f));setChapter(chapterAt(f));drawMini(camera.position.x,camera.position.z,tourPose(f).yaw);
+  // how far into this room, in whole percent, so the step's fill only restyles when it moves
+  const c=CHAP[curCh],end=curCh+1<CHAP.length?CHAP[curCh+1].f:T_END,p=Math.round(clamp01((f-c.f)/(end-c.f))*100);
+  if(p!==chP){chP=p;chipsEl.style.setProperty('--p',p+'%');}
 }
-function tourSeek(F){if(uiMode!=='tour'){startTour(true);}mode='tour';fly=null;tourR=filmToReal(F);tourPaused=true;tourStep(0);}
-bPause.addEventListener('click',()=>{tourPaused=!tourPaused;bPause.textContent=tourPaused?'Play':'Pause';});
+function tourSeek(F){if(uiMode!=='tour'){startTour(true);}mode='tour';fly=null;tourR=filmToReal(F);tourPaused=true;pauseUI();tourStep(0);}
+bPause.addEventListener('click',()=>{tourPaused=!tourPaused;pauseUI();});
 
-/* soft music, made with code */
-let AC=null,master=null,musicTimer=null,musicOn=true,nextT=0,stepN=0;
-const CHORDS=[[57,60,64],[53,57,60],[48,55,60],[55,59,62]],ARP=[0,1,2,1,2,1,0,2],mtof=m=>440*Math.pow(2,(m-69)/12);
-function tone(type,freq,t0,dur,peak,att){const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=freq;
-  g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(peak,t0+att);g.gain.exponentialRampToValueAtTime(.0001,t0+dur);o.connect(g);g.connect(master);o.start(t0);o.stop(t0+dur+.1);}
-function sched(){if(!AC)return;while(nextT<AC.currentTime+1.2){
-  const ch=CHORDS[Math.floor(stepN/8)%4],i=stepN%8;
-  if(i===0)ch.forEach(n=>tone('triangle',mtof(n),nextT,5.4,.09,1.3));
-  if(i%2===0||i===5)tone('sine',mtof(ch[ARP[i]]+12),nextT,1.1,.16,.015);
-  nextT+=.6;stepN++;}}
+/* the tour's music: a lofi beat, made with code in lofi.js */
+// master carries the music, sfx the sounds of things; the Sound button mutes both
+let AC=null,master=null,sfx=null,musicTimer=null,musicOn=true,idleTimer=0,beat=null,ending=null;   // ending: a beat still ringing out
+// the beat's level under the tour: -25.7 LUFS, about the old music's -26.3; on a phone speaker about -34.5, the old music's median
+// -34.4. Above about .35 it drowns the sounds of things in walk mode, which were set against the old music
+const MUSIC=.3;
+// notes are scheduled 1.5 s ahead, so a background tab, whose timers run once a second, still plays without gaps
+function sched(){if(AC&&beat)beat.pump(AC.currentTime+1.5);}
 function audioReady(){
   if(!AC){const C=window.AudioContext||window.webkitAudioContext;if(!C)return false;AC=new C();master=AC.createGain();master.gain.value=0;
-    const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=1600;master.connect(lp);lp.connect(AC.destination);}
-  if(AC.state==='suspended')AC.resume();return true;}
+    master.connect(AC.destination);
+    sfx=AC.createGain();sfx.gain.value=musicOn?1:0;sfx.connect(AC.destination);}
+  clearTimeout(idleTimer);
+  // a muted context stays suspended, so nothing plays and the audio device can sleep
+  // iOS can leave it 'interrupted' after a call or an app switch, so anything not running is resumed
+  if(AC.state!=='running'&&AC.state!=='closed'&&musicOn)AC.resume().catch(()=>{});else if(AC.state==='running'&&!musicOn)AC.suspend();
+  return true;}
+// after leaving walk mode or the tour, let the audio device sleep once the last sounds have faded
+function idleAudio(){clearTimeout(idleTimer);idleTimer=setTimeout(()=>{try{if(AC&&(uiMode==='orbit'||!musicOn)&&AC.state==='running')AC.suspend();}catch(e){}},4500);}
 function musicStart(){try{
   if(!audioReady())return;
-  master.gain.cancelScheduledValues(AC.currentTime);master.gain.setTargetAtTime(musicOn?.7:0,AC.currentTime,.8);
-  nextT=AC.currentTime+.1;stepN=0;clearInterval(musicTimer);musicTimer=setInterval(sched,300);sched();}catch(e){}}
-function musicStop(){try{if(!AC)return;master.gain.cancelScheduledValues(AC.currentTime);master.gain.setTargetAtTime(0,AC.currentTime,.4);
-  clearInterval(musicTimer);musicTimer=null;}catch(e){}}
-el$('bSound').addEventListener('click',()=>{musicOn=!musicOn;el$('bSound').setAttribute('aria-pressed',musicOn);el$('bSound').textContent=musicOn?'Sound on':'Sound off';
-  try{if(AC)master.gain.setTargetAtTime(musicOn?.7:0,AC.currentTime,.3);}catch(e){}});
+  if(!window.Lofi)return;   // lofi.js did not load: the tour runs without music
+  // each tour gets a fresh beat from the top; one still playing or ringing out is cut
+  if(beat)beat.stop(AC.currentTime);if(ending)ending.stop(AC.currentTime);ending=null;
+  // up fast: the beat opens with a struck chord 0.1 s from now, which a slow fade would turn into a swell
+  master.gain.cancelScheduledValues(AC.currentTime);master.gain.setTargetAtTime(musicOn?MUSIC:0,AC.currentTime,.03);
+  beat=window.Lofi(AC,master);beat.play(AC.currentTime+.1);clearInterval(musicTimer);musicTimer=setInterval(sched,300);sched();}catch(e){}}
+// the beat lands on its home chord and rings out for about 3 s; the master follows it down after that
+function musicStop(){try{if(!AC)return;master.gain.cancelScheduledValues(AC.currentTime);master.gain.setTargetAtTime(0,AC.currentTime+3.5,.4);
+  clearInterval(musicTimer);musicTimer=null;if(beat){beat.end(AC.currentTime);ending=beat;beat=null;}}catch(e){}}
+el$('bSound').addEventListener('click',()=>{musicOn=!musicOn;el$('bSound').setAttribute('aria-pressed',musicOn);el$('bSound').querySelector('span').textContent=tr(musicOn?'Sound on':'Sound off');
+  try{if(!AC)return;clearTimeout(idleTimer);
+    if(musicOn){AC.resume();master.gain.setTargetAtTime(musicTimer?MUSIC:0,AC.currentTime,.3);sfx.gain.setTargetAtTime(1,AC.currentTime,.05);}
+    else{master.gain.setTargetAtTime(0,AC.currentTime,.1);sfx.gain.setTargetAtTime(0,AC.currentTime,.01);
+      // a suspended context freezes one-off sounds part way; end them so they do not play, out of date, on unmute
+      // (60 ms after the 10 ms fade above, so they are already silent and do not click)
+      shots.forEach(s=>{try{s.stop(AC.state==='running'?AC.currentTime+.06:0);}catch(e){}});shots.clear();idleTimer=setTimeout(()=>{if(!musicOn)AC.suspend();},500);}}catch(e){}});
 
 /* mode switching */
 const hintEl=el$('hint'),HINT_ORBIT=hintEl.textContent,coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
-function ui(){stage.dataset.mode=uiMode;
+// the how-to line, one piece per clause: a clause that opens with keys (W A S D, E, Shift, Esc) shows them as key caps
+function setHint(s){hintEl.textContent='';s.split(' · ').forEach((part,i)=>{const sp=document.createElement('span'),m=part.match(/^(Shift|Esc|[A-Z](?: [A-Z])*) (.+)$/);
+  if(m){m[1].split(' ').forEach(k=>{const kb=document.createElement('kbd');kb.textContent=k;sp.appendChild(kb);});
+    const t=document.createElement('span');t.className='m';t.textContent=m[2];sp.appendChild(t);}
+  else{sp.textContent=part;if(i)sp.className='m';}
+  hintEl.appendChild(sp);});}
+function ui(){stage.dataset.mode=document.body.dataset.mode=uiMode;
+  // the modes are one switch: the orange marker slides to the one in use
+  el$('modes').style.setProperty('--i',['orbit','walk','tour'].indexOf(uiMode));
   el$('bDoll').setAttribute('aria-pressed',uiMode==='orbit');el$('bWalk').setAttribute('aria-pressed',uiMode==='walk');
-  el$('bTour').setAttribute('aria-pressed',uiMode==='tour');el$('bTour').textContent=uiMode==='tour'?'Stop tour':'Start tour';
-  hintEl.textContent=uiMode==='walk'?(coarse?'Left stick to move · drag to look · tap the button to use':'Click or drag to look · W A S D move · E use · Shift run · Esc frees the mouse'):HINT_ORBIT;}
-function hideWelcome(){el$('welcome').hidden=true;}
-function stopTour(){musicStop();curCh=-1;tourPaused=false;bPause.textContent='Pause';}
+  el$('bTour').setAttribute('aria-pressed',uiMode==='tour');
+  setHint(uiMode==='walk'?tr(coarse?'Left stick to move · drag to look · tap the button to use':'Click or drag to look · W A S D move · E use · Shift run · Esc frees the mouse'):HINT_ORBIT);
+  if(uiMode!=='tour')markRoom(null);
+  layout();}
+function hideWelcome(){el$('welcome').hidden=true;layout();}
+function stopTour(){musicStop();curCh=-1;tourPaused=false;pauseUI();}
 function enterOrbit(v){
-  v=v||'over';leavePlay();stopTour();uiMode='orbit';ui();joy.x=joy.y=0;for(const k in kd)kd[k]=0;
-  const a=VIEWS[v];flyTo(orbitPose(a),1.5,()=>{cam.az=a.az;cam.el=a.el;cam.d=a.d;cam.t.set(a.t[0],a.t[1],a.t[2]);tween=null;mode='orbit';restoreOutside();place();});
+  v=v||'over';leavePlay();stopTour();uiMode='orbit';ui();idleAudio();joy.x=joy.y=0;for(const k in kd)kd[k]=0;
+  const a=VIEWS[v];flyTo(orbitPose(a),1.5,()=>{cam.az=a.az;cam.el=a.el;cam.d=a.d;cam.t.set(a.t[0],a.t[1],a.t[2]);tween=null;mode='orbit';restoreOutside();place();
+    // back at full resolution after every walk or tour, so a slow moment in one does not soften the next
+    prCap=PR_MAX;prClimb=null;   // and a fresh try at climbing
+    if(pixelRatio<PR_MAX){pixelRatio=PR_MAX;slowFrames=fastFrames=0;renderer.setPixelRatio(pixelRatio);resize();}});
 }
 function enterWalk(){
   hideWelcome();if(uiMode==='walk'){enterOrbit();return;}
@@ -543,7 +719,7 @@ function enterWalk(){
 }
 function startTour(quick){
   hideWelcome();if(uiMode==='tour'&&!quick){enterOrbit();return;}
-  leavePlay();resetPlay();prepInside();buildColliders();uiMode='tour';ui();tourR=0;tourPaused=false;curCh=-1;bPause.textContent='Pause';setChapter(0);musicStart();
+  leavePlay();resetPlay();prepInside();buildColliders();uiMode='tour';ui();tourR=0;tourPaused=false;curCh=-1;pauseUI();setChapter(0);musicStart();
   flyTo(tourPose(0),1.5,()=>{mode='tour';});
 }
 function stepMode(now){
@@ -556,18 +732,24 @@ function stepMode(now){
   else if(mode==='tour')tourStep(dt);
 }
 el$('bDoll').addEventListener('click',()=>{hideWelcome();if(uiMode==='orbit')go('over');else enterOrbit();});
-el$('bWalk').addEventListener('click',enterWalk);
-el$('bTour').addEventListener('click',()=>startTour());
+// a mode already in use stays as it is, as in any switch; the dollhouse's own button still brings its view back
+el$('bWalk').addEventListener('click',()=>{if(uiMode!=='walk')enterWalk();});
+el$('bTour').addEventListener('click',()=>{if(uiMode!=='tour')startTour();});
 el$('wTour').addEventListener('click',()=>startTour());
 el$('wWalk').addEventListener('click',enterWalk);
 el$('wDoll').addEventListener('click',()=>{hideWelcome();go('over');});
 
 /* realistic lighting: reflections from a lit room, filmic colour, soft contact shadows */
 var realActive=false;let realOn=true,envRT=null,aoMesh=null,aoCtx=null,aoTex=null,aoSig='';
+// and the photo look on top (photo.js): shading where surfaces meet, glow, a colour grade, a sharper picture when still
+let photo=null,photoMore=false;
+// the photo look in each view (see adapt): the level it settled at, the level it must not climb back to, having failed
+// to hold there, and the last climb
+let photoLevel={},photoFloor={in:0,out:0},photoClimbed=null,lastView='out';
 todBase.dl=1;
 const REAL={metal:{metalness:.9,roughness:.22},glass:{roughness:.03},counter:{roughness:.3},kTop:{roughness:.22},kSplash:{roughness:.2},floor:{roughness:.5},kBlack:{roughness:.38},black:{roughness:.3},white:{roughness:.45},kWhite:{roughness:.45}};
 const ORIG={};Object.keys(REAL).forEach(k=>{ORIG[k]={};Object.keys(REAL[k]).forEach(p=>{ORIG[k][p]=M[k][p];});});
-M.floor.bumpMap=M.floor.map;M.floor.bumpScale=.12;
+if(!LOWQ){M.floor.bumpMap=M.floor.map;M.floor.bumpScale=.12;}
 function makeEnv(){
   const pm=new THREE.PMREMGenerator(renderer),es=new THREE.Scene();
   const c=document.createElement('canvas');c.width=8;c.height=256;const g=c.getContext('2d'),gr=g.createLinearGradient(0,0,0,256);
@@ -590,7 +772,7 @@ function buildAO(){
   const g=aoCtx;g.clearRect(0,0,cw,ch);g.save();g.fillStyle='#000';g.shadowOffsetX=3000;
   colliders.forEach(c=>{if(c[4]>.25)return;const w=c[1]-c[0],d=c[3]-c[2],wall=Math.min(w,d)<=.26&&Math.max(w,d)>.7;
     g.shadowColor='rgba(0,0,0,'+(wall?.5:.62)+')';g.shadowBlur=wall?26:14;g.fillRect((c[0]+.2)*PX-3000,(c[2]+.2)*PX,w*PX,d*PX);});
-  g.restore();aoTex.needsUpdate=true;
+  g.restore();aoTex.needsUpdate=true;invalidate();
 }
 function setReal(){
   const on=realOn;if(on===realActive)return;realActive=on;
@@ -600,35 +782,95 @@ function setReal(){
   Object.keys(REAL).forEach(k=>Object.assign(M[k],on?REAL[k]:ORIG[k]));
   if(on){buildColliders();buildAO();envIntensity();}
   if(aoMesh)aoMesh.visible=on;
+  if(on)makePhoto();
+  else if(photo){photo.dispose();photo=null;photoMore=false;}
   eachMat(m=>{m.needsUpdate=true;});
-  stage.dataset.real=on?'1':'0';syncCeil();
+  stage.dataset.real=on?'1':'0';syncCeil();invalidate();
 }
-el$('bReal').addEventListener('click',()=>{realOn=!realOn;el$('bReal').setAttribute('aria-pressed',realOn);el$('bReal').textContent=realOn?'Realistic lighting':'Basic lighting';setReal();stage.dataset.real=realOn?'1':'0';});
+// the photo look (photo.js), with the room labels kept out of it; if it cannot start, realistic lighting draws without it
+function makePhoto(){if(photo||!window.PhotoLook||renderer.getContext().isContextLost())return;
+  const ca=renderer.getContext().getContextAttributes();   // what the canvas got: a browser may refuse multisampling
+  try{const p=window.PhotoLook(renderer,scene,camera,{lite:LOWQ,antialias:ca?!!ca.antialias:AA,overlay:labelG});photo=p.ok?p:null;}catch(e){photo=null;}
+  photoLevel={};photoFloor={in:0,out:0};photoClimbed=null;}
+el$('bReal').addEventListener('click',()=>{realOn=!realOn;el$('bReal').setAttribute('aria-pressed',realOn);el$('bReal').querySelector('span').textContent=tr(realOn?'Realistic lighting':'Basic lighting');setReal();stage.dataset.real=realOn?'1':'0';});
+/* the panel: folded away on a computer, a sheet pulled up from the bottom on a phone */
+const PHONE=window.matchMedia?matchMedia('(max-width:820px)'):{matches:false},rootStyle=document.documentElement.style;
+const bHide=el$('bHide'),grab=el$('grab');
+bHide.addEventListener('click',()=>{const slim=!document.body.classList.contains('slim');document.body.classList.toggle('slim',slim);bHide.setAttribute('aria-pressed',slim);});
+// on a phone the time of day moves under the flat's name in the sheet; on a computer it sits under the modes
+function layout(){
+  const slot=el$('todSlot'),tod=el$('tod'),island=document.querySelector('.island'),want=PHONE.matches?slot:island;
+  if(tod.parentNode!==want){const f=document.activeElement===el$('todR');want.appendChild(tod);if(f)el$('todR').focus();}
+  if(!PHONE.matches&&document.body.classList.contains('open'))sheet(false);
+  peek();}
+// how much of the sheet shows: its handle and the flat's name (with the language switch beside it), and the time of day
+// while in the dollhouse; under the welcome card only the name, so the card keeps its room
+function peek(){
+  if(!PHONE.matches){rootStyle.setProperty('--peek','0px');return;}
+  const orbit=uiMode==='orbit'&&el$('welcome').hidden,last=orbit?el$('todSlot'):aside.querySelector('h1');
+  rootStyle.setProperty('--peek',Math.ceil(last.offsetTop+last.offsetHeight+(orbit?4:16))+'px');}
+// the open sheet covers the 3D, so the controls under it leave the tab order until it folds
+function sheet(open){
+  if(!PHONE.matches)open=false;
+  document.body.classList.toggle('open',open);grab.setAttribute('aria-expanded',open);stage.inert=open;
+  if(!open)aside.scrollTop=0;}
+grab.addEventListener('click',()=>{if(dragged)return;sheet(!document.body.classList.contains('open'));});
+el$('scrim').addEventListener('click',()=>sheet(false));
+// tabbing into the folded sheet past its visible top opens it, so the focus is never out of sight
+aside.addEventListener('focusin',e=>{if(PHONE.matches&&!document.body.classList.contains('open')&&!e.target.closest('.grab,.ptop,#todSlot'))sheet(true);});
+// a tap on the folded sheet, anywhere but a link or a control, opens it
+aside.addEventListener('click',e=>{if(dragged||!PHONE.matches||document.body.classList.contains('open')||e.target.closest('a,button,input'))return;sheet(true);});
+// the sheet follows a finger: drag the handle (or, while folded, any of it) up to open and down to fold
+let drag=null,dragged=false;
+aside.addEventListener('pointerdown',e=>{
+  if(!PHONE.matches)return;const open=document.body.classList.contains('open');
+  if(open?!e.target.closest('.grab'):e.target.closest('a,input,button:not(.grab)'))return;
+  dragged=false;drag={y:e.clientY,id:e.pointerId,open:open,h:aside.offsetHeight,p:parseFloat(rootStyle.getPropertyValue('--peek'))||0};});
+addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const dy=e.clientY-drag.y;
+  if(!dragged&&Math.abs(dy)<6)return;dragged=true;aside.style.transition='none';
+  aside.style.transform='translateY('+Math.max(0,Math.min(drag.h-drag.p,(drag.open?0:drag.h-drag.p)+dy))+'px)';});
+['pointerup','pointercancel'].forEach(n=>addEventListener(n,e=>{if(!drag||e.pointerId!==drag.id)return;const dy=e.clientY-drag.y,was=drag.open;drag=null;
+  aside.style.transition=aside.style.transform='';
+  if(dragged){sheet(was?dy<40:dy<-40);setTimeout(()=>{dragged=false;},0);}}));
+addEventListener('keydown',e=>{if(e.code==='Escape'&&document.body.classList.contains('open')){sheet(false);grab.focus();e.stopImmediatePropagation();}},true);
+// on a phone, things to try is a chip over the 3D that opens the sheet at the list
+el$('tryChip').addEventListener('click',()=>{sheet(true);aside.scrollTop=el$('try').offsetTop-grab.offsetHeight-8;el$('try').querySelector('h2').focus({preventScroll:true});});
+if(PHONE.addEventListener)PHONE.addEventListener('change',layout);else if(PHONE.addListener)PHONE.addListener(layout);
+addEventListener('resize',peek);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(peek);
 todReady=true;setTod(13);ui();setReal();
-// walking rebuilds the contact shadows every second; the dollhouse rebuilds them after a panel change
-document.querySelector('aside').addEventListener('click',()=>{if(realActive)buildColliders();});
+// walking rebuilds the contact shadows every second; the dollhouse rebuilds them after a panel change.
+// A panel change can show, hide, move or recolour anything, so the merged meshes and the shadow map are redone too.
+// Only buttons change the flat; the view buttons, the labels toggle, the panel's own buttons (data-ui) and clicks on text change nothing that is merged.
+document.querySelector('aside').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.closest('#views,[data-ui]')||b===bL)return;
+  if(realActive)buildColliders();bakeDirty=true;shadowsChanged();});
 
 /* ---------- play: things you can use while walking ---------- */
 const V=(x,y,z)=>new THREE.Vector3(x,y,z),points=list=>list.map(p=>V(p[0],p[1],p[2]));
-const calm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // sounds, made with code; the Sound button mutes them along with the music
-let hiss=null;
+let hiss=null;const shots=new Set();   // one-off sounds still playing
+// a one-off sound is skipped while muted; a running one (dur 0, a tap) starts anyway, silent until sound is back on
 function rush(filter,freq,dur,gain,endFreq){
-  if(!musicOn||!audioReady())return null;
+  if((dur&&!musicOn)||!audioReady())return null;
   if(!hiss){hiss=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);const d=hiss.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;}
   const src=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain(),t=AC.currentTime;src.buffer=hiss;src.loop=true;
   f.type=filter;f.frequency.setValueAtTime(freq,t);if(endFreq)f.frequency.exponentialRampToValueAtTime(endFreq,t+dur);
-  g.gain.setValueAtTime(gain,t);src.connect(f);f.connect(g);g.connect(AC.destination);src.start(t);
-  if(dur){g.gain.exponentialRampToValueAtTime(.001,t+dur);src.stop(t+dur+.05);}
+  g.gain.setValueAtTime(gain,t);src.connect(f);f.connect(g);g.connect(sfx);src.start(t);
+  if(dur){g.gain.exponentialRampToValueAtTime(.001,t+dur);src.stop(t+dur+.05);shots.add(src);src.onended=()=>shots.delete(src);}
   return{src:src,gain:g};
 }
 function beep(freq,dur,gain,delay){
   if(!musicOn||!audioReady())return;const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime+(delay||0);
-  o.frequency.value=freq;g.gain.setValueAtTime(gain,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+dur);
+  o.frequency.value=freq;g.gain.setValueAtTime(gain,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(sfx);o.start(t);o.stop(t+dur);shots.add(o);o.onended=()=>shots.delete(o);
 }
-const SOUND={click:()=>beep(1500,.04,.12),slide:()=>rush('bandpass',600,.4,.16),swish:()=>rush('highpass',2500,.45,.06),
-  step:()=>rush('lowpass',260,.09,.22),flush:()=>rush('lowpass',1800,2.6,.3,180),done:()=>{beep(880,.25,.1);beep(1320,.4,.1,.12);}};
+// a note on the beat's electric piano, through the sounds' channel, so a goal sounds like part of the music
+function chime(midi,delay,vel){
+  if(!musicOn||!audioReady())return;if(!window.Lofi){beep(440*Math.pow(2,(midi-69)/12),.3,.08,delay);return;}
+  window.Lofi.note(AC,sfx,AC.currentTime+delay,midi,.45,vel).forEach(o=>{shots.add(o);o.onended=()=>shots.delete(o);});
+}
+// click: a light switch, a short tick with a soft thump under it; done: D and A, in the beat's key
+const SOUND={click:()=>{rush('bandpass',3000,.03,.2);beep(160,.035,.07);},slide:()=>rush('bandpass',600,.4,.16),swish:()=>rush('highpass',2500,.45,.06),
+  step:()=>rush('lowpass',260,.09,.22),flush:()=>rush('lowpass',1800,2.6,.3,180),done:()=>{chime(74,0,1);chime(81,.11,.9);}};
 
 // running water and steam
 function water(x,top,z,bottom){const m=new THREE.Mesh(new THREE.CylinderGeometry(.009,.012,top-bottom,8),
@@ -641,28 +883,31 @@ const GOALS=[['door','Close a door'],['light','Flip a light switch'],['screen','
   ['tap','Run a tap'],['kettle','Boil the kettle'],['sofa','Sit on the sofa'],['bed','Lie on the bed']];
 const done=new Set();
 const goalEls={};
-GOALS.forEach(g=>{const li=document.createElement('li');li.textContent=g[1];el$('goals').querySelector('ul').appendChild(li);goalEls[g[0]]=li;});
-el$('goals').open=window.innerWidth>820;
-function score(){el$('goals').querySelector('summary span').textContent=done.size+'/'+GOALS.length;}
+// the list is in the panel while walking; on a phone a chip over the 3D shows the count and opens it
+GOALS.forEach(g=>{const li=document.createElement('li');li.innerHTML=ic('todo').replace('class="i"','class="i no"')+ic('check').replace('class="i" aria-hidden="true"','class="i yes" role="img" aria-label="✓"')+'<span></span>';
+  li.lastChild.textContent=tr(g[1]);el$('try').querySelector('ul').appendChild(li);goalEls[g[0]]=li;});
+function score(){const n=done.size+'/'+GOALS.length;el$('try').querySelector('.n').textContent=n;el$('tryChip').querySelector('b').textContent=n;
+  el$('try').querySelector('.prog i').style.width=(done.size/GOALS.length*100)+'%';}
 let toastTimer=0;
 function toast(text){const t=el$('toast');t.textContent=text;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2600);}
 function achieve(key){if(!key||done.has(key))return;done.add(key);goalEls[key].className='done';score();SOUND.done();
-  if(done.size===GOALS.length)toast('You have tried everything. Welcome home!');}
+  if(done.size===GOALS.length)toast(tr('You have tried everything. Welcome home!'));}
 
 /* everything usable, in one table. toggle: flips and eases between two states. once: does something. seat: sit or lie down. */
 const THINGS=[];
-const thing=(kind,o)=>THINGS.push(Object.assign({kind:kind,on:false,t:0,when:()=>true},o));
-function slidingDoor(group,axis,travel,when,openAt,shutAt,shut){
+const thing=(kind,o)=>{if(o.label){const say=o.label;o.label=function(on){return tr(say.call(this,on));};}
+  return THINGS.push(Object.assign({kind:kind,on:false,t:0,when:()=>true},o));};
+function slidingDoor(group,axis,travel,when,openAt,shutAt,shut){LIVE.add(group);
   thing('toggle',{goal:'door',sound:'slide',shut:shut,when:when,at:function(){return points(this.on?shutAt:openAt.concat(shutAt));},   // looking into the open doorway closes it too
     label:on=>on?'Open the door':'Close the door',apply:t=>{group.position[axis]=travel*t;}});
 }
 // a hinged door swings through `square` [x0,x1,z0,z1], so nobody may stand there while it moves either way
-function swingDoor(group,open,shut,square,openAt,shutAt){
+function swingDoor(group,open,shut,square,openAt,shutAt){LIVE.add(group);
   thing('toggle',{goal:'door',sound:'click',shut:square,swings:true,at:function(){return points(this.on?shutAt:openAt.concat(shutAt));},
     label:on=>on?'Open the door':'Close the door',apply:t=>{group.rotation.y=open+(shut-open)*t;}});
 }
 function lightSwitches(list){list.forEach((at,i)=>thing('once',{goal:'light',at:()=>points([at]),
-  label:()=>(lit(i)?'Turn off':'Turn on')+' the '+ROOMS[i]+' light',run:()=>{lights.switched[i]=!lit(i);lightRooms();SOUND.click();}}));}
+  label:()=>tr(lit(i)?'Turn off the {room} light':'Turn on the {room} light',{room:ROOM_NAMES[i]}),run:()=>{lights.switched[i]=!lit(i);lightRooms();SOUND.click();}}));}
 // curtains start gathered at the sides; drawn, the two halves meet in the middle
 function drapes(pair,left,right,anchors,axis='x'){
   const home=pair.map(m=>({x:m.position[axis],w:m.geometry.parameters.width})),mid=(left+right)/2,shut=[[left,mid+.03],[mid-.03,right]];
@@ -690,7 +935,7 @@ function eyePose(){
 }
 
 // the thing under the crosshair: close enough, near the middle of the view, and not behind a wall
-const ray=new THREE.Raycaster(),look=new THREE.Vector3(),dir=new THREE.Vector3();
+const ray=new THREE.Raycaster(),look=new THREE.Vector3(),dir=new THREE.Vector3();ray.layers.enableAll();   // see the walls even when merged for drawing
 function aimed(){
   if(mode!=='walk')return null;
   camera.getWorldDirection(look);
@@ -708,9 +953,10 @@ function use(){
   if(mode!=='walk')return;const t=aimed();
   if(!t){if(seat.thing)stand();return;}
   if(t.kind==='seat'){sit(t);return;}
+  invalidate();   // whatever it does changes the picture
   if(t.kind==='once'){t.run();achieve(t.goal);return;}
   const c=t.shut;
-  if(c&&(t.swings||!t.on)&&walk.x>c[0]-.22&&walk.x<c[1]+.22&&walk.z>c[2]-.22&&walk.z<c[3]+.22){toast('Step out of the doorway first');return;}
+  if(c&&(t.swings||!t.on)&&walk.x>c[0]-.22&&walk.x<c[1]+.22&&walk.z>c[2]-.22&&walk.z<c[3]+.22){toast(tr('Step out of the doorway first'));return;}
   t.on=!t.on;if(t.flip)t.flip(t.on);SOUND[t.sound]();
   if(t.on)achieve(t.goal);
 }
@@ -718,23 +964,24 @@ function playStep(dt,moved){
   seat.k=clamp01(seat.k+(seat.thing?dt:-dt)/.5);if(!seat.thing&&seat.k===0)seat.last=null;
   if(moved>0){const before=Math.floor(bob/Math.PI);bob+=moved*Math.PI/.7;if(Math.floor(bob/Math.PI)!==before)SOUND.step();}else bob=0;
   for(const t of THINGS){if(t.kind!=='toggle')continue;const goal=t.on?1:0;if(t.t===goal)continue;
-    t.t=goal>t.t?Math.min(goal,t.t+dt/.4):Math.max(goal,t.t-dt/.4);t.apply(sstep(t.t));if(t.t===goal)buildColliders();}
+    t.t=goal>t.t?Math.min(goal,t.t+dt/.4):Math.max(goal,t.t-dt/.4);t.apply(sstep(t.t));shadowsChanged();if(t.t===goal)buildColliders();}
   if(kettle.left>0){kettle.left-=dt;
     steam.forEach((m,i)=>{const u=((7-kettle.left)*.7+i/steam.length)%1;m.visible=kettle.left>0&&kettle.left<5;m.position.set(kettle.at[0]+Math.sin(i*2.1+u*4)*.03,kettle.at[1]+.2+u*.35,kettle.at[2]);m.scale.setScalar(.5+u);m.material.opacity=.45*(1-u);});
-    if(kettle.left<=0){SOUND.click();toast('The kettle has boiled');}}
-  const t=aimed(),button=el$('use'),text=t?t.label(t.on):seat.thing?'Stand up':'';
+    if(kettle.left<=0){SOUND.click();toast(tr('The kettle has boiled'));invalidate();}}   // the frame that clears the last steam
+  const t=aimed(),button=el$('use'),text=t?t.label(t.on):seat.thing?tr('Stand up'):'';
   if(button.lastChild.textContent!==text)button.lastChild.textContent=text;
   button.classList.toggle('show',!!text);el$('aim').classList.toggle('hot',!!t);
 }
 // leaving walk mode: stand up, finish anything half-moved, stop what makes noise
 function leavePlay(){
-  seat.thing=seat.last=null;seat.k=0;
+  seat.thing=seat.last=null;seat.k=0;shadowsChanged();
   THINGS.forEach(t=>{if(t.kind!=='toggle')return;if(t.flip&&t.on){t.on=false;t.flip(false);}t.t=t.on?1:0;t.apply(t.t);});
   kettle.left=0;steam.forEach(m=>{m.visible=false;});if(kettle.sound){kettle.sound.src.stop();kettle.sound=null;}
   if(document.pointerLockElement===canvas)document.exitPointerLock();
+  if(realActive)buildColliders();   // doors and curtains were just snapped to their end state: redo the contact shadows
 }
 // the tour walks through the doorways, so it starts from an untouched flat
-function resetPlay(){THINGS.forEach(t=>{if(t.kind==='toggle'){t.on=false;t.t=0;t.apply(0);}});lights.switched.fill(null);lightRooms();}
+function resetPlay(){THINGS.forEach(t=>{if(t.kind==='toggle'){t.on=false;t.t=0;t.apply(0);}});lights.switched.fill(null);lightRooms();shadowsChanged();}
 score();
 
 // mouse look, as in a game: click to take the mouse, click again to use
@@ -749,23 +996,142 @@ document.addEventListener('mousemove',e=>{
 });
 el$('use').addEventListener('click',e=>{use();e.currentTarget.blur();});
 
+/* ---------- merged drawing ---------- */
+// Nearly every box, leg and leaf is its own mesh, which costs one draw call each. The scene graph stays as it is: it is what
+// colliders, panel toggles and the flat files work with. For drawing, the visible static meshes that share a material are
+// copied into one merged mesh per material, and the originals move to layer 1, which the cameras skip. A panel change marks
+// the merge stale (bakeDirty) and it is redone before the next frame. Live groups, see-through materials and one-off
+// materials are drawn as they are. ?bake=0 turns merging off, to compare.
+const BAKE=QS.get('bake')!=='0',proxies=[],bakeM=new THREE.Matrix3(),bakeV=new THREE.Vector3();
+function bakeable(o){
+  if(!o.isMesh||o.userData.proxy||o.renderOrder||!o.geometry||!o.geometry.index)return false;
+  const m=o.material;if(!m||Array.isArray(m)||!m.isMeshStandardMaterial||m.transparent)return false;
+  const a=o.geometry.attributes;if(!a.position||!a.normal||!a.uv||Object.keys(a).length!==3||Object.keys(o.geometry.morphAttributes).length)return false;
+  // walls are merged too, one mesh per side and material, and shown or hidden by side like the walls themselves
+  for(let p=o;p;p=p.parent){if(p===wallG)return true;if(LIVE.has(p))return false;if(p===root)return true;}
+  return false;}
+function shownInScene(o){for(;o;o=o.parent)if(!o.visible)return false;return true;}
+function rebake(){
+  bakeDirty=false;
+  proxies.forEach(p=>{scene.remove(p);p.geometry.dispose();});proxies.length=0;
+  scene.updateMatrixWorld();
+  const buckets=new Map();
+  root.traverse(o=>{if(!bakeable(o))return;o.layers.set(0);
+    // a wall piece's own visibility follows the camera every frame, so only its parents decide whether it is merged
+    const wall=o.parent===wallG;
+    if(!shownInScene(wall?wallG:o)||o.matrixWorld.determinant()<=0)return;   // hidden pieces wait for the next merge; mirrored ones are drawn as they are
+    const k=(wall?'wall'+(o.userData.side||'')+':':'')+o.material.uuid+(o.castShadow?'+c':'')+(o.receiveShadow?'+r':'');
+    let list=buckets.get(k);if(!list)buckets.set(k,list=[]);list.push(o);});
+  buckets.forEach(list=>{if(list.length<2)return;
+    let nv=0,ni=0;list.forEach(o=>{nv+=o.geometry.attributes.position.count;ni+=o.geometry.index.count;});
+    const pos=new Float32Array(nv*3),nor=new Float32Array(nv*3),uv=new Float32Array(nv*2),idx=nv>65535?new Uint32Array(ni):new Uint16Array(ni);
+    let v0=0,i0=0;
+    list.forEach(o=>{const g=o.geometry,P=g.attributes.position,N=g.attributes.normal,U=g.attributes.uv,I=g.index,mw=o.matrixWorld;bakeM.getNormalMatrix(mw);
+      for(let i=0;i<P.count;i++){const j=v0+i;
+        bakeV.fromBufferAttribute(P,i).applyMatrix4(mw).toArray(pos,j*3);
+        bakeV.fromBufferAttribute(N,i).applyMatrix3(bakeM).normalize().toArray(nor,j*3);
+        uv[j*2]=U.getX(i);uv[j*2+1]=U.getY(i);}
+      for(let i=0;i<I.count;i++)idx[i0+i]=I.getX(i)+v0;
+      v0+=P.count;i0+=I.count;o.layers.set(1);});
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('normal',new THREE.BufferAttribute(nor,3));
+    geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));geo.setIndex(new THREE.BufferAttribute(idx,1));geo.computeBoundingSphere();
+    const m=new THREE.Mesh(geo,list[0].material);m.castShadow=list[0].castShadow;m.receiveShadow=list[0].receiveShadow;
+    m.userData.proxy=true;m.userData.side=list[0].parent===wallG?list[0].userData.side:undefined;
+    m.matrixAutoUpdate=false;scene.add(m);proxies.push(m);});
+  wallMask=-1;shadowsChanged();   // the frame then shows or hides the new wall meshes by side
+}
+
 /* ---------- loop ---------- */
-function resize(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();invalidate();}
 window.addEventListener('resize',resize);if(window.ResizeObserver)new ResizeObserver(resize).observe(stage);resize();
+// any input earns at least one frame. Clicks and form changes run the controls, so they count as a change to the picture;
+// presses, keys and the wheel only ask for a frame (a camera they move shows up by itself), so tabbing through the panel
+// or holding a key does not throw away the finished still picture of the photo look
+let wantFrame=false;
+['click','input','change'].forEach(n=>document.addEventListener(n,invalidate,{capture:true,passive:true}));
+['pointerdown','pointerup','keydown','keyup','wheel'].forEach(n=>document.addEventListener(n,()=>{wantFrame=true;},{capture:true,passive:true}));
+document.addEventListener('visibilitychange',invalidate);
+// a hidden page freezes the tour, so its music sleeps too, and an ending still ringing out is silenced rather than kept for later
+document.addEventListener('visibilitychange',()=>{if(!AC)return;try{
+  if(document.hidden){clearTimeout(idleTimer);if(!musicTimer){master.gain.cancelScheduledValues(AC.currentTime);master.gain.setValueAtTime(0,AC.currentTime);}
+    if(AC.state==='running')AC.suspend();}
+  else if(musicOn&&uiMode!=='orbit'&&AC.state!=='running'&&AC.state!=='closed')AC.resume().catch(()=>{});}catch(e){}});
+// iOS can interrupt the audio for a call or another app and keep it stopped until a gesture: the next tap or key brings it back
+['pointerup','keydown'].forEach(n=>addEventListener(n,()=>{if(AC&&musicOn&&uiMode!=='orbit'&&!document.hidden&&AC.state!=='running'&&AC.state!=='closed')AC.resume().catch(()=>{});},{passive:true}));
+// If moving frames keep coming late, the photo look drops a step first (from about 45 frames a second), and only past
+// 40 ms a frame does the picture get coarser, down to one pixel per CSS pixel. Lateness is judged against the screen's
+// own pace (vsync), learnt from frames that cost nothing: a battery saver's 30 fps or a 50 Hz screen is not a slow GPU.
+let lastFrame=0,frameAvg=16,slowFrames=0,fastFrames=0,wallMask=-1;const PR_MAX=pixelRatio;
+let vsync=16.7,vsyncN=0,lastTick=0,idleTick=false;const idleGaps=[];
+// moved: moving frames so far. A climb back up followed by a step down within 600 of them did not hold, so it is not
+// tried again: prCap for the resolution (until the next walk or tour), photoFloor per view for the photo look (its cost
+// differs inside, where it glows, and over the dollhouse)
+let moved=0,prCap=PR_MAX,prClimb=null;
+function adapt(now){
+  // each view keeps the level the photo look settled at there: it costs more inside, where it glows
+  const view=inside?'in':'out';
+  if(view!==lastView){
+    if(photo){photoLevel[lastView]=photo.parts.level;if(photoLevel[view]!==undefined)photo.level=photoLevel[view];}
+    lastView=view;photoClimbed=null;slowFrames=fastFrames=0;}
+  const gap=lastFrame?now-lastFrame:0;lastFrame=now;
+  if(!gap||gap>250||document.visibilityState!=='visible')return;
+  moved++;frameAvg+=(gap-frameAvg)*.05;
+  if(prClimb&&moved-prClimb.at>600)prClimb=null;   // held
+  if(photoClimbed&&moved-photoClimbed.at>600)photoClimbed=null;
+  const slow=Math.max(22,vsync*1.35),verySlow=Math.max(40,vsync*1.35),fast=Math.max(20,vsync*1.2);
+  const photoUp=photo?photo.heavierLevel:-1,canUp=photoUp>=0&&photoUp>=photoFloor[view];
+  // the photo look is judged only once the screen's pace is known
+  if(frameAvg>slow&&vsyncN>=6&&photo&&photo.canLighten){fastFrames=0;if(++slowFrames>90){slowFrames=0;frameAvg=vsync;
+    if(photoClimbed&&photoClimbed.view===view)photoFloor[view]=photoClimbed.level+1;
+    photoClimbed=null;photo.lighter();}}
+  else if(frameAvg>verySlow&&pixelRatio>1){fastFrames=0;if(++slowFrames>90){slowFrames=0;frameAvg=vsync;
+    if(prClimb)prCap=prClimb.from;prClimb=null;
+    pixelRatio=Math.max(1,pixelRatio-.25);renderer.setPixelRatio(pixelRatio);resize();}}
+  // and back up a step after a long spell of keeping up easily, in the reverse order, so one heavy moment does not spoil the view for good
+  else if(frameAvg<fast&&(pixelRatio<prCap||canUp)){slowFrames=0;if(++fastFrames>300){fastFrames=0;
+    if(pixelRatio<prCap){prClimb={from:pixelRatio,at:moved};pixelRatio=Math.min(prCap,pixelRatio+.25);renderer.setPixelRatio(pixelRatio);resize();}
+    else{photoClimbed={view,level:photoUp,at:moved};photo.heavier();}}}
+  else slowFrames=fastFrames=0;}
 function frame(now){
+  requestAnimationFrame(frame);
+  // the gap after a frame that drew nothing is the screen's own pace: six gaps in a row that agree (within 10%) set it;
+  // otherwise it is quick to learn a shorter one and slow to believe a longer one
+  if(idleTick&&lastTick&&now-lastTick<100){const g=now-lastTick;vsyncN++;idleGaps.push(g);if(idleGaps.length>6)idleGaps.shift();
+    const s=idleGaps.slice().sort((a,b)=>a-b),med=s[3];
+    if(s.length===6&&s[5]-s[0]<med*.2)vsync=med;else vsync+=(g-vsync)*(g<vsync?.3:.03);}
+  lastTick=now;idleTick=true;
+  // the dollhouse at rest draws nothing; walking, the tour, camera flights and tweens draw every frame
+  if(!tween&&mode==='orbit'&&!needsRender&&!wantFrame&&!bakeDirty&&!photoMore){lastFrame=0;return;}
+  idleTick=false;
+  const asked=needsRender||bakeDirty;needsRender=wantFrame=false;
   if(tween){let u=Math.min(1,(now-tween.t0)/700);u=u*u*(3-2*u);const f=tween.from,a=tween.to;
     cam.az=f.az+tween.daz*u;cam.el=f.el+(a.el-f.el)*u;cam.d=f.d+(a.d-f.d)*u;
     cam.t.set(f.t.x+(a.t[0]-f.t.x)*u,f.t.y+(a.t[1]-f.t.y)*u,f.t.z+(a.t[2]-f.t.z)*u);if(u>=1)tween=null;}
   if(mode==='orbit')place();else stepMode(now);
   syncCeil();
-  // hide outer walls that stand between the camera and the rooms
-  const p=camera.position;
-  dressG.visible=!(fullWalls&&p.z>D);dressE.visible=!(fullWalls&&p.x>W);
-  wallG.children.forEach(w=>{const s=w.userData.side;
-    w.visible=!fullWalls||!s||!((s==='N'&&p.z<0)||(s==='S'&&p.z>D)||(s==='W'&&p.x<0)||(s==='E'&&p.x>W));});
-  renderer.render(scene,camera);requestAnimationFrame(frame);
+  // hide outer walls that stand between the camera and the rooms; hidden walls cast no shadow, so a change redraws the shadow map
+  if(bakeDirty){if(BAKE)rebake();else bakeDirty=false;}
+  const p=camera.position,hideN=fullWalls&&p.z<0,hideS=fullWalls&&p.z>D,hideW=fullWalls&&p.x<0,hideE=fullWalls&&p.x>W;
+  const shows=s=>!s||!((s==='N'&&hideN)||(s==='S'&&hideS)||(s==='W'&&hideW)||(s==='E'&&hideE));
+  const mask=(hideN?1:0)|(hideS?2:0)|(hideW?4:0)|(hideE?8:0);
+  if(mask!==wallMask){wallMask=mask;shadowsChanged();proxies.forEach(m=>{if(m.userData.side)m.visible=shows(m.userData.side);});}
+  dressG.visible=!hideS;dressE.visible=!hideE;
+  wallG.children.forEach(w=>{w.visible=shows(w.userData.side);});
+  let shade=false;if(shadowsDirty){renderer.shadowMap.needsUpdate=true;shadowsDirty=false;shade=true;}
+  adapt(now);
+  if(!photo){photoMore=false;renderer.render(scene,camera);return;}
+  // the photo look averages still frames, so it is told about anything that changes the picture other than the camera
+  photo.glow=inside;
+  photoMore=photo.render(asked||needsRender||shade||!!tween||mode==='fly'||kettle.left>0);
+  if(photo.drew!==1)lastFrame=0;   // only moving frames count: one that drew nothing, or refined the still picture, says nothing about speed
+  idleTick=photo.drew===0;
 }
 requestAnimationFrame(frame);
-window.__apt={use,aimed,done,seat,THINGS,go,setStyle,cam,VIEWS,setReal,get real(){return realActive;},get mode(){return mode;},setTod,enterWalk,startTour,enterOrbit,tourSeek,walk,kd,scene,camera,get colliders(){return colliders;},buildColliders,renderer};
-Object.assign(window.__apt,flat.api);
+// flat changes made from outside the panel (tests, the console) also redo the merge
+const api={};Object.keys(flat.api).forEach(k=>{const f=flat.api[k];api[k]=function(){const r=f.apply(flat.api,arguments);bakeDirty=true;shadowsChanged();return r;};});
+window.__apt={use,aimed,done,seat,THINGS,go,setStyle,cam,VIEWS,setReal,get real(){return realActive;},get photo(){return photo;},get mode(){return mode;},setTod,enterWalk,startTour,enterOrbit,tourSeek,walk,kd,scene,camera,get colliders(){return colliders;},buildColliders,renderer,
+  get proxies(){return proxies;},rebake,get pixelRatio(){return pixelRatio;},
+  invalidate,shadowsChanged};   // scripts that change cam, THINGS or the scene directly ask for a frame (and a shadow redraw) with these
+Object.assign(window.__apt,api);
 })();

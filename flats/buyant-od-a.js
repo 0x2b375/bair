@@ -31,7 +31,7 @@
     pauses:[[11,3],[20,3.2],[30.5,3.2],[43,3.2],[54.5,3.2]],
     chapters:[
       {f:0,name:'Hall',area:'6.56 m²',txt:'The sliding-door closet is on one side, the second bedroom and bathroom on the other.'},
-      {f:5.5,name:'Kitchen',area:'10.11 m²',txt:'An L of counters with a washer under it, and a dining table for six by the balcony door.'},
+      {f:5.5,name:'Kitchen',area:'10.11 m²',txt:'An L-shaped counter with a washer under it, and a dining table for six by the balcony door.'},
       {f:17,name:'Living room',area:'12.96 m²',txt:'The kitchen opens straight into it. The sofa faces a wall-mounted TV.'},
       {f:26,name:'Bedroom',area:'11.52 m²',txt:'A double bed under a wall of frames, with a long chest of drawers opposite the window.'},
       {f:39,name:'Second bedroom',area:'9.40 m²',txt:'A second double bed, a chest of drawers by the door and a window on the side wall.'},
@@ -72,6 +72,66 @@ panel:`
 
   <p class="note">Room areas are the developer’s. Wall lengths are scaled from their drawing, so treat every size as an estimate. Measure on site before buying furniture.</p>
 `,
+  /* Mongolian. Chapters follow tour.chapters in order (areas come from there); rooms follow `rooms`, in the genitive and
+     capitalised, because they open the light-switch prompt ('{room} гэрэл асаах');
+     words are the English text used in build() and play() below. Shared viewer words are in i18n.js. */
+  i18n:{mn:{
+    title:'Буянт-Од, 57.38 м² орон сууц',
+    card:{
+      wk:'Буянт-Од · А төрөл',
+      wt:'57.38 м², гурван өрөө',
+      wd:'Хоёр унтлагын өрөө, хоолны ширээ, тагттай нээлттэй гал тогоо. Барилгын компанийн зураг дээрх шиг тавилгатай.',
+      wnote:'Хэмжээг барилгын компанийн зургаас ойролцоогоор тооцсон тул тавилга авахаасаа өмнө газар дээр нь хэмжээрэй.'
+    },
+    rooms:['Коридорын','Гал тогооны','Зочны өрөөний','Унтлагын өрөөний','2-р унтлагын өрөөний','Угаалгын өрөөний'],
+    chapters:[
+      {name:'Коридор',txt:'Нэг талд нь гүйдэг хаалгатай хувцасны шүүгээ, нөгөө талд нь унтлагын өрөө 2 болон угаалгын өрөө.'},
+      {name:'Гал тогоо',txt:'Г хэлбэрийн тавцан, доор нь угаалгын машин. Тагтны хаалганы дэргэд зургаан хүний хоолны ширээ.'},
+      {name:'Зочны өрөө',txt:'Гал тогооноос шууд орно. Буйдан ханан дээрх зурагтын яг өөдөөс харсан.'},
+      {name:'Унтлагын өрөө',txt:'Жаазтай зургуудын доор хоёр хүний ор, цонхны эсрэг талд шургуулгатай урт шүүгээ.'},
+      {name:'Унтлагын өрөө 2',txt:'Энд бас хоёр хүний ор, хаалганы дэргэд шургуулгатай шүүгээ, хажуу хананд цонх.'},
+      {name:'Угаалгын өрөө',txt:'Ванн, угаалтуур, суултуур.'}
+    ],
+    words:{
+      'Living room':'Зочны өрөө','Kitchen':'Гал тогоо','Bedroom':'Унтлагын өрөө','Second bedroom':'Унтлагын өрөө 2',
+      'Bathroom':'Угаалгын өрөө','Hall':'Коридор','Closet':'Хувцасны шүүгээ','Balcony':'Тагт','1.00 m² counted':'1.00 м² (тооцсон)',
+      'Turn on the TV':'Зурагт асаах','Turn off the TV':'Зурагт унтраах','Flush':'Ус татах','Sit at the table':'Ширээнд суух'
+    },
+    panel:`
+  <header>
+    <h1>Буянт-Од, А төрөл <span>57.38 м²</span></h1>
+    <p class="sub">Гурван өрөө, барилгын компанийн зураг дээрх шиг тавилгатай.</p>
+    <p class="sub"><a href="?flat=c">С төрлийг үзэх, 40.52 м² (англиар)</a></p>
+  </header>
+
+  <section>
+    <h2>Харах</h2>
+    <div class="row" id="views">
+      <button data-v="over">Ерөнхий</button>
+      <button data-v="top">Дээрээс</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button id="bLabels" aria-pressed="true">Өрөөний нэр</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Өрөөнүүд</h2>
+    <table>
+      <tr><td>Зочны өрөө</td><td>12.96 м²</td></tr>
+      <tr><td>Унтлагын өрөө</td><td>11.52 м²</td></tr>
+      <tr><td>Гал тогоо</td><td>10.11 м²</td></tr>
+      <tr><td>Унтлагын өрөө 2</td><td>9.40 м²</td></tr>
+      <tr><td>Коридор</td><td>6.56 м²</td></tr>
+      <tr><td>Угаалгын өрөө</td><td>4.13 м²</td></tr>
+      <tr><td>Хувцасны шүүгээ</td><td>1.70 м²</td></tr>
+      <tr><td>Тагт (талбайд тооцсон)</td><td>1.00 м²</td></tr>
+    </table>
+  </section>
+
+  <p class="note">Өрөөний талбайг барилгын компанийн зургаас авсан. Ханын уртыг тэр зургаас масштабаар тооцсон тул бүх хэмжээ ойролцоо. Тавилга авахаасаа өмнө газар дээр нь хэмжээрэй.</p>
+`
+  }},
   build(kit){
 const {M,mat,canvasTex,root,box,cyl,plant,wc,fit,plate,label,curtain,rod,bowl}=kit;
 const {w:W,d:D,h:H}=this.size,F=window.FURNITURE(kit);
