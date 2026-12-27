@@ -5,9 +5,9 @@
    - the colour gets a gentle grade: a touch more contrast and colour, warmer highlights, cooler shadows (the viewer's own
      vignette, #vig in index.html, already darkens the edges while walking and on the tour);
    - while the view stands still, the picture is drawn again a few dozen times with the camera moved by a fraction of a
-     pixel and the results averaged, so edges come out clean and the shading smooth (computers only).
+     pixel and the results averaged, so edges come out clean and the shading smooth (a dozen times on phones).
    const p=PhotoLook(renderer,scene,camera,{lite,antialias,overlay}):
-     lite      for phones and small laptops: no glow, fewer shading samples, no still refinement;
+     lite      for phones and small laptops: no glow, fewer shading samples, a shorter still refinement;
      antialias whether the canvas got multisampling (the off-screen picture matches it): what the context reports, not
                what was asked for, since a browser may refuse it;
      overlay   a group drawn on top of the finished picture and left out of the look (the room labels: they have no depth
@@ -43,13 +43,16 @@ float dist(vec2 uv){return -perspectiveDepthToViewZ(tex(tDepth,uv).x,near,far);}
 const AO_FS=`
 uniform sampler2D tDepth;uniform vec2 texel;uniform mat4 proj,invProj;uniform float radius,strength,seed,maxR;
 varying vec2 vUv;
-vec3 vpos(vec2 uv){float d=tex(tDepth,uv).x;vec4 p=invProj*vec4(vec3(uv,d)*2.-1.,1.);return p.xyz/p.w;}
+// the place of the pixel that is read, not of the point asked for: on a wall seen at an angle the two differ in depth, and
+// at half size the point lies right between two pixels, where rounding takes either one and leaves bands
+vec3 vpos(vec2 uv){uv=(floor(uv/texel)+.5)*texel;float d=tex(tDepth,uv).x;vec4 p=invProj*vec4(vec3(uv,d)*2.-1.,1.);return p.xyz/p.w;}
 ${COLOUR}
 void main(){
-  if(tex(tDepth,vUv).x>=.99999){gl_FragColor=vec4(1.);return;}   // the sky and the background
-  vec3 P=vpos(vUv);
+  vec2 c=vUv+.25*texel;
+  if(tex(tDepth,c).x>=.99999){gl_FragColor=vec4(1.);return;}   // the sky and the background
+  vec3 P=vpos(c);
   // the normal from the neighbour on the nearer side, so edges do not smear
-  vec3 r=vpos(vUv+vec2(texel.x,0.)),l=vpos(vUv-vec2(texel.x,0.)),u=vpos(vUv+vec2(0.,texel.y)),b=vpos(vUv-vec2(0.,texel.y));
+  vec3 r=vpos(c+vec2(texel.x,0.)),l=vpos(c-vec2(texel.x,0.)),u=vpos(c+vec2(0.,texel.y)),b=vpos(c-vec2(0.,texel.y));
   vec3 dx=abs(r.z-P.z)<abs(P.z-l.z)?r-P:P-l,dy=abs(u.z-P.z)<abs(P.z-b.z)?u-P:P-b;
   vec3 N=normalize(cross(dx,dy));
   vec2 rad=vec2(proj[0][0],proj[1][1])*.5*radius/-P.z;
@@ -57,7 +60,7 @@ void main(){
   float n=ign(gl_FragCoord.xy)+seed,occ=0.;
   for(int i=0;i<SAMPLES;i++){
     float t=(float(i)+.5)/float(SAMPLES),a=float(i)*2.39996+n*6.28318;
-    vec3 v=vpos(vUv+vec2(cos(a),sin(a))*rad*t)-P;float vv=dot(v,v);
+    vec3 v=vpos(c+vec2(cos(a),sin(a))*rad*t)-P;float vv=dot(v,v);
     occ+=max(0.,dot(v,N)*inversesqrt(vv+1e-6)-.12)*clamp(1.-vv/(radius*radius),0.,1.);
   }
   float ao=clamp(1.-strength*occ/float(SAMPLES),0.,1.);
@@ -145,7 +148,7 @@ window.PhotoLook=function(renderer,scene,camera,o){
   const gl2=renderer.capabilities.isWebGL2;
   if(!gl2)return {ok:false};
   const lite=!!o.lite,floatOK=renderer.extensions.has('EXT_color_buffer_float');
-  const STILL=lite||!floatOK?0:32;           // frames averaged while still
+  const STILL=!floatOK?0:lite?12:32;           // frames averaged while still
   // read from the context only when not given: the context answers null while it is lost
   const AA=o.antialias!==undefined?!!o.antialias:!!(renderer.getContext().getContextAttributes()||{}).antialias;
   const overlay=o.overlay||null;
@@ -277,6 +280,8 @@ window.PhotoLook=function(renderer,scene,camera,o){
       copy.uniforms.tSrc.value=accRT.texture;draw(copy,null);drawOverlay();
       this.drew=2;return still<STILL;
     },
+    // for a picture that is wanted now: the size the canvas has, without waiting for it to hold
+    fit(){renderer.getDrawingBufferSize(size);const w=Math.max(1,size.x|0),h=Math.max(1,size.y|0);if(!sceneRT||w!==W||h!==H)build(w,h);},
     reset(){still=0;lastM.fill(0);},
     lighter(){const l=stepFrom(1);if(l<0)return false;setLevel(l);return true;},
     heavier(){const l=stepFrom(-1);if(l<0)return false;setLevel(l);return true;},

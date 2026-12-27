@@ -10,7 +10,17 @@
   },
   size:{w:6,d:6.75,h:2.6},
   center:[3,3.4],                        // the sun and the view from the windows turn about this point
-  start:{x:2.8,z:.55,yaw:0,pit:-.04},    // just inside the entry door
+  bounds:[-.2,-.2,6.2,8.35],             // the outline with the balcony: what the floor plan has to show
+  home:'living',                         // where a visit starts
+  // the rooms: rects are [x0,z0,x1,z1]; cam is where you stand when you go there, and which way you look
+  places:[
+    {key:'living',name:'Living room',area:'12.90 m²',rects:[[3,2.45,6,6.75]],cam:{x:5.55,z:2.75,yaw:-.62,pit:-.14}},
+    {key:'bedroom',name:'Bedroom',area:'12.43 m²',rects:[[0,2.5,2.9,6.75]],cam:{x:2.5,z:2.85,yaw:-.52,pit:-.14}},
+    {key:'kitchen',name:'Kitchen',area:'5.88 m²',rects:[[3.85,0,6,2.45]],cam:{x:4.3,z:3.12,yaw:2.62,pit:-.14}},
+    {key:'bathroom',name:'Bathroom',area:'4.35 m²',rects:[[0,0,1.9,2.4]],cam:{x:1.95,z:1.38,yaw:-1.95,pit:-.22}},
+    {key:'hall',name:'Hall',area:'3.37 m²',rects:[[2,0,3.75,2.45]],cam:{x:2.9,z:.4,yaw:0,pit:-.3}},
+    {key:'balcony',name:'Balcony',area:'1.15 m² counted',rects:[[2.9,6.95,6.2,8.3]],cam:{x:3.95,z:6.42,yaw:0,pit:-.27},out:true}
+  ],
   rooms:['hall','kitchen','living room','bedroom','bathroom'],
   lamps:[[2.9,1.2],[4.9,1.2],[4.5,4.4],[1.4,4.5],[.95,1.2]],   // one light per room, in the order above
   ceilingDiscs:[[2.9,1.2,0],[4.9,1.2,1],[4.5,3.5,2],[4.5,5.6,2],[1.4,3.6,3],[1.4,5.5,3],[.95,1.2,4]],   // x, z, room
@@ -39,8 +49,8 @@
   chapters:[
    {f:0,name:'Hall',area:'3.37 m²',txt:'Straight ahead you see the bar and the living room, so the flat feels open the moment you step in.'},
    {f:5,name:'Kitchen',area:'5.88 m²',txt:'A 2.1 m bar runs to the fridge wall with the sink and tap built in, and three stools along it.'},
-   {f:15,name:'Living room',area:'12.90 m²',txt:'One sofa faces the 55 inch TV on its rolling stand at the east wall. The folding table waits at the end of the sofa and opens to the full length of the sofa for guests.'},
-   {f:24,name:'Bedroom',area:'12.43 m²',txt:'A storage bed instead of a wardrobe leaves room for the two-monitor desk and the figure shelves.'},
+   {f:15,name:'Living room',area:'12.90 m²',txt:'One sofa faces the 55 inch TV on its rolling stand at the east wall. The folding table waits at the end of the sofa and opens to the full length of the sofa for guests.',any:'Open to the kitchen, with a glass door to the balcony on the south side.'},
+   {f:24,name:'Bedroom',area:'12.43 m²',txt:'A storage bed instead of a wardrobe leaves room for the two-monitor desk and the figure shelves.',any:'Quiet, at the end of the flat, with a wide window on the south side.'},
    {f:36,name:'Bathroom',area:'4.35 m²',txt:'A quarter-round corner shower with sliding glass doors, and the toilet tucked in the pocket out of sight from the door.'}
   ]
   },
@@ -55,15 +65,15 @@ panel:`
   <section>
     <h2>Your plan</h2>
     <ul>
-      <li><b>Bedroom.</b> Storage bed with drawers, no wardrobe. Clothes go under the bed.</li>
+      <li class="asbuilt"><b>Bedroom.</b> Storage bed with drawers, no wardrobe. Clothes go under the bed.</li>
       <li><b>Kitchen.</b> Open to the hall and living room, with a long bar running to the fridge, black cabinets and oak.</li>
-      <li><b>Living room.</b> One sofa facing a 55 inch TV on a rolling stand against the east wall. The folding table waits, folded, at the sofa's south end.</li>
+      <li class="asbuilt"><b>Living room.</b> One sofa facing a 55 inch TV on a rolling stand against the east wall. The folding table waits, folded, at the sofa's south end.</li>
       <li><b>Bathroom.</b> Corner shower with a quarter-round sliding door.</li>
-      <li><b>Look.</b> Black and white, full-height walls.</li>
+      <li class="asbuilt"><b>Look.</b> Black and white, full-height walls.</li>
     </ul>
-    <p class="mini">Other options are put away. Ask if you want any of them back.</p>
   </section>
 
+  <div id="parked" hidden>
   <section>
     <h2>Folding table</h2>
     <div class="row" id="ktable">
@@ -83,15 +93,7 @@ panel:`
       <p id="cornerDesc"></p>
     </div>
   </section>
-
-  <div id="parked" hidden>
     <button id="bParty" aria-pressed="false">Party for 10</button>
-  <section>
-      <h2>Style</h2>
-      <div class="styles" id="styles"></div>
-      <p id="desc"></p>
-    </section>
-    <button id="bWalls" aria-pressed="true">Full-height walls</button>
   <section>
     <h2>Bedroom version</h2>
     <div class="row" id="beds">
@@ -165,19 +167,8 @@ panel:`
     <p id="bathDesc"></p>
   </section>
 
-  </div>
-
-  <section>
-    <h2>View</h2>
-    <div class="row" id="views">
-      <button data-v="over">Overview</button>
-      <button data-v="top">Top</button>
-    </div>
-    <div class="row" style="margin-top:8px">
-      <button id="bLabels" aria-pressed="true">Room labels</button>
-    </div>
     <p id="partyDesc" hidden>Ten people: three on the sofa, two on bar stools, one on the pouf, one on a floor cushion, one standing in the kitchen and two in the bedroom. Keep two or three folding stools in the hall closet for nights like this.</p>
-  </section>
+  </div>
 
   <section>
     <h2>How the space is saved</h2>
@@ -207,7 +198,7 @@ panel:`
   <p class="note">Wall lengths are estimated from the brochure drawing and the room areas, so treat sizes as about ±15 cm. Radiator positions are approximate, taken from the developer's video. Measure on site before buying furniture.</p>
 `,
   build(kit){
-const {M,mat,root,box,cyl,legs,figure,mesh,paint,plant,mirror,gamingChair,wc,tap,chair,fit,plate,buildWalls,label,dressG,curtain,rod,book,cup,lathe,bowl,artwork,framed}=kit;
+const {M,mat,root,box,cyl,legs,figure,mesh,paint,plant,mirror,gamingChair,wc,tap,chair,fit,plate,buildWalls,dressG,curtain,rod,book,cup,lathe,bowl,artwork,framed}=kit;
 const {w:W,d:D,h:H}=this.size;
 let kitchenClosed=false,wet='round';
 
@@ -412,7 +403,7 @@ const pouf=cyl(5.72,6.2,.24,0,.4,'accent');                  // pouf (moves out 
 /* ---------- balcony ---------- */
 box(2.9,8.28,6.2,8.3,0,1.1,'glass',null,true);box(2.9,6.95,2.92,8.3,0,1.1,'glass',null,true);box(6.18,6.95,6.2,8.3,0,1.1,'glass',null,true);
 box(2.9,8.27,6.2,8.31,1.1,1.14,'metal');
-chair(3.5,7.6,-Math.PI/2,'wood');cyl(4.1,7.6,.2,0,.5,'woodDark');plant(5.8,7.9,.8);
+const balconyChair=chair(3.5,7.6,-Math.PI/2,'wood'),balconyTable=cyl(4.1,7.6,.2,0,.5,'woodDark'),balconyPlant=new THREE.Group();root.add(balconyPlant);plant(5.8,7.9,.8,balconyPlant);
 
 /* ---------- bedroom ---------- */
 const gA=new THREE.Group(),gB=new THREE.Group(),gC=new THREE.Group(),gStore=new THREE.Group(),deskG=new THREE.Group();
@@ -481,8 +472,8 @@ box(1.5,4.17,1.54,4.22,0,2.2,'woodDark',gC);box(1.96,4.17,2,4.22,0,2.2,'woodDark
 for(let i=0;i<6;i++)box(1.54,4.18,1.96,4.21,.28+i*.28,.31+i*.28,'woodDark',gC);
 box(.08,2.6,.1,4.1,1.66,1.72,'led',gC,true);
 cyl(1.6,5.6,.42,0,.32,'accent',gC,.3);                                         // bean bag in the freed floor
-box(1,5.4,2.15,6.65,0,.012,'rug').castShadow=false;
 // gaming desk on the inner wall, south of the bed's footprint (versions A and B)
+box(1,5.4,2.15,6.65,0,.012,'rug',deskG).castShadow=false;                       // the mat goes where the desk goes
 box(2.2,5.2,2.88,6.7,.72,.75,'wood',deskG);
 [[2.22,5.22],[2.82,5.22],[2.22,6.64],[2.82,6.64]].forEach(q=>box(q[0],q[1],q[0]+.04,q[1]+.04,0,.72,'black',deskG));
 box(2.875,5.2,2.895,6.7,.76,.78,'led',deskG,true);
@@ -498,8 +489,9 @@ const deskChair=(function(){const g=new THREE.Group();g.position.set(1.78,0,6.05
 (function(){const d=deskG.clone();d.rotation.y=Math.PI;d.position.set(2.9,0,9.3);gC.add(d);})();
 gB.visible=gC.visible=gStore.visible=false;
 // figure shelves on the inner wall, in every version
-[1.45,1.8].forEach(y=>{box(2.68,5.25,2.9,6.65,y,y+.025,'wood');box(2.88,5.25,2.895,6.65,y-.012,y,'led',null,true);
-  for(let k=0;k<6;k++)figure(2.78,y+.025,5.37+k*.23,1.4,-Math.PI/2);});
+const gFigs=new THREE.Group();root.add(gFigs);
+[1.45,1.8].forEach(y=>{box(2.68,5.25,2.9,6.65,y,y+.025,'wood',gFigs);box(2.88,5.25,2.895,6.65,y-.012,y,'led',gFigs,true);
+  for(let k=0;k<6;k++)figure(2.78,y+.025,5.37+k*.23,1.4,-Math.PI/2,gFigs);});
 
 /* ---------- radiators, placed from the developer's video ---------- */
 box(.85,6.64,2.05,6.74,.15,.62,'white');box(4.9,6.64,5.55,6.74,.15,.62,'white');
@@ -549,8 +541,8 @@ bowl(5.12,.9,1.86,.15,'#e9e7e2',gLong);
 cup(4.3,.9,2.24,'#e9e7e2',gLong);cup(4.86,.9,2.22,'#26272b',gLong);
 // framed prints above the sofa and the bed
 [['artA',.52,.66,0],['artB',.36,.46,1],['artC',.7,.45,2]].forEach(a=>mat(a[0],{map:artwork(a[1],a[2],a[3]),roughness:.7}));
-framed(3,4.3,.52,1.3,.66,'artA');framed(3,4.96,.36,1.4,.46,'artB');
-framed(.02,3.0,.7,1.3,.45,'artC',gB);
+const printA=new THREE.Group(),printB=new THREE.Group(),printC=new THREE.Group();root.add(printA,printB,printC);
+framed(3,4.3,.52,1.3,.66,'artA',printA);framed(3,4.96,.36,1.4,.46,'artB',printB);framed(.02,3.0,.7,1.3,.45,'artC',printC);
 
 /* ---------- party for ten ---------- */
 const gParty=new THREE.Group();gParty.visible=false;root.add(gParty);
@@ -569,10 +561,6 @@ person(5.05,2.85,0,true,gBarStand);person(5.55,2.9,0,true,gBarStand);       // s
 cyl(4.6,5.72,.24,0,.1,'accent',gParty);person(4.6,5.72,.1); // floor cushion
 person(4.9,1.25,0,true);                                    // standing in the kitchen
 person(1.25,4.75,0,true);person(.95,5.5,0,true);            // standing in the bedroom
-
-/* ---------- room labels ---------- */
-label('Living room','12.90 m²',4.6,4.9);label('Kitchen','5.88 m²',5,1.1);label('Bedroom','12.43 m²',1.35,4.6);
-label('Bathroom','4.35 m²',.95,1.2);label('Hall','3.37 m²',2.85,1.1);label('Balcony','1.15 m² counted',4.55,7.6,1.5);
 
 /* ---------- panel ---------- */
 const bB=document.getElementById('bBed');
@@ -688,17 +676,40 @@ setKitchen(false);
 setBath();
 setLayout('D');
 
+/* ---------- pieces that can be moved, changed or taken away in Redesign (see design.js) ----------
+   at: the middle of the piece as it stands, which it turns about; tint: the material its colour buttons repaint */
+const {native}=kit;
+native('sofa',{face:90,name:'Two-seat sofa',cat:'sofas',parts:[gSofaOld],at:[3.47,4.85],w:.93,d:2.13,h:.9,tint:'sofa'});
+native('table',{face:90,name:'Coffee table',cat:'coffee',parts:[gTableOld],at:[4.6,4.85],w:.6,d:.9,h:.46,tint:'wood'});
+native('rug',{face:90,name:'White rug',cat:'rugs',parts:[rugOld],at:[4.6,4.85],w:1.7,d:1.8,h:.02,on:'rug',tint:'rug'});
+native('tv',{face:270,name:'55-inch TV on a rolling stand',cat:'tv',parts:[gTvStand,gTvWall,gTvCorner],at:[5.68,5.1],w:.55,d:1.24,h:1.49});
+native('folding',{face:90,name:'Folding table',cat:'dining',parts:[gTableClosed,gTO21,gTO12,gTO14,gTO17],at:[3.27,6.33],w:.5,d:.8,h:.76,tint:'kBlack',
+  options:[{key:'folded',name:'Folded',at:[3.27,6.33],w:.5,d:.8,note:KTABLE.folded},
+    {key:'o21',name:'Open, for five',at:[4.65,4.86],w:.8,d:3.3,note:KTABLE.o21+' The coffee table is put away while it is open.'}],set:setTable});
+native('pouf',{name:'Pouf',cat:'chairs',parts:[pouf],at:[5.72,6.2],w:.48,d:.48,h:.4,tint:'accent'});
+native('bed',{face:90,name:'Storage bed',cat:'beds',parts:[gB],at:[1.045,3.37],w:2.05,d:1.6,h:1,tint:'wood'});
+native('desk',{face:270,name:'Gaming desk',cat:'desks',parts:[deskG],at:[2.55,5.95],w:.7,d:1.5,h:1.22,tint:'wood'});
+native('deskChair',{face:90,name:'Gaming chair',cat:'chairs',parts:[deskChair],at:[1.78,6.05],w:.66,d:.66,h:1.27,tint:'black'});
+native('figures',{face:270,name:'Figure shelves',cat:'storage',parts:[gFigs],at:[2.79,5.95],w:.22,d:1.4,h:2,on:'fixed',tint:'wood'});
+native('corner',{name:'Corner by the window',cat:'chairs',parts:Object.values(CORNER),at:[.6,6],w:1.1,d:1.4,h:1,
+  options:Object.keys(CORNER).map(k=>({key:k,name:{lounge:'Bean bag',empty:'Empty',figures:'Figure cabinet',console:'Console corner',exercise:'Exercise',plant:'Big plant',bench:'Corner bench',printer:'3D printer',sim:'Sim racing'}[k],note:CDESC[k]})),set:setCorner});
+native('mirror',{face:90,name:'Mirror and hooks',cat:'mirrors',parts:[gSlim],at:[.06,5.15],w:.1,d:1.45,h:2,on:'fixed'});
+native('printA',{face:90,name:'Sun print',cat:'art',parts:[printA],at:[3.01,4.56],w:.03,d:.58,h:.72,y:1.63,on:'fixed'});
+native('printB',{face:90,name:'Blocks print',cat:'art',parts:[printB],at:[3.01,5.14],w:.03,d:.42,h:.52,y:1.63,on:'fixed'});
+native('printC',{face:90,name:'Arches print',cat:'art',parts:[printC],at:[.03,3.35],w:.03,d:.76,h:.51,y:1.52,on:'fixed'});
+native('balconyChair',{face:90,name:'Balcony chair',cat:'chairs',parts:[balconyChair],at:[3.5,7.6],w:.4,d:.4,h:.85,tint:'wood'});
+native('balconyTable',{name:'Balcony table',cat:'coffee',parts:[balconyTable],at:[4.1,7.6],w:.4,d:.4,h:.5,tint:'woodDark'});
+native('balconyPlant',{name:'Balcony plant',cat:'greenery',parts:[balconyPlant],at:[5.8,7.9],w:.4,d:.4,h:1.1});
+
 return {
   api:{setTvPos,setKStyle,setKBar,setKSofa,setTV,setTable,setBed,setLayout,setParty,setCorner,setKitchen,set(w,d){wet=w;door=d;setBath();}},
   play(kit){
-    const {thing,points,water,slidingDoor,lightSwitches,drapes,faucet,kettleAt,seatAt,SOUND}=kit;
+    const {thing,points,water,slidingDoor,lightSwitches,drapes,faucet,kettleAt,seatAt,screenAt,SOUND}=kit;
 slidingDoor(doorBed,'x',.81,()=>gSlide.visible,[[1.95,1.05,2.55],[2.1,1.1,2.45]],[[2.45,1.1,2.52],[2.76,1.05,2.56]],[2.04,2.85,2.5,2.535]);
 slidingDoor(doorBath,'z',.81,()=>gSlide.visible,[[2.05,1.05,.21],[1.97,1.1,1.02]],[[2.02,1.1,1.35],[2.06,1.05,1.01]],[2,2.035,.94,1.75]);
 lightSwitches([[2.21,1.1,.03],[3.72,1.1,.85],[3.03,1.1,2.62],[2.87,1.1,2.68],[2.03,1.1,1.9]]);
-thing('toggle',{goal:'screen',sound:'click',when:()=>gTvStand.visible||gTvWall.visible||gTvCorner.visible,
-  at:()=>points(gTvCorner.visible?[[5.3,1.15,6]]:gTvWall.visible?[[5.9,1.35,5.1+gTvWall.position.z]]:[[5.82,1.15,4.7],[5.82,1.15,5.1],[5.82,1.15,5.5]]),
-  label:on=>on?'Turn on the TV':'Turn off the TV',apply:t=>{M.tv.emissiveIntensity=.95*(1-t);}});
-thing('toggle',{goal:'screen',sound:'click',when:()=>deskG.visible,at:()=>points([[2.7,1.05,5.76],[2.7,1.05,6.37]]),
+screenAt(()=>points([[5.82,1.15,4.7],[5.82,1.15,5.1],[5.82,1.15,5.5]]),'tv');
+thing('toggle',{goal:'screen',sound:'click',of:'desk',at:()=>points([[2.7,1.05,5.76],[2.7,1.05,6.37]]),
   label:on=>on?'Wake the computer':'Sleep the computer',apply:t=>{M.screen.emissiveIntensity=.95*(1-t);}});
 drapes(curtainsBed,.4,2.46,[[.52,1.3,6.66],[1.45,1.4,6.68],[2.34,1.3,6.68]]);
 drapes(curtainsLiving,3.1,5.9,[[3.26,1.3,6.63],[4.5,1.4,6.63],[5.74,1.3,6.63]]);
@@ -706,9 +717,9 @@ faucet([4.56,1.1,1.7],water(4.56,1.1,1.755,.91),()=>gLong.visible);
 faucet([.635,1.02,2.22],water(.635,1.06,2.19,.9),()=>true);
 kettleAt(5.75,.9,.28);
 thing('once',{at:()=>points([[1.4,.82,.14],[1.4,.45,.45]]),when:()=>gRound.visible||gNeo.visible,label:()=>'Flush',run:()=>SOUND.flush()});
-seatAt('sofa','Sit on the sofa',[[3.6,.55,4.35],[3.6,.55,4.95],[3.6,.55,5.45]],{x:3.55,y:1.08,z:4.85,yaw:Math.PI/2,pit:-.06},()=>gSofaOld.visible);
-seatAt('bed','Lie on the bed',[[1.7,.62,3.37],[1.05,.64,3.37],[1.7,.62,3.95]],{x:.42,y:.98,z:3.37,yaw:Math.PI/2,pit:.12},()=>gB.visible);
-seatAt(null,'Sit at the desk',[[1.8,.75,6.05],[1.95,1.1,6.05]],{x:1.82,y:1.18,z:6.05,yaw:Math.PI/2,pit:-.16},()=>deskG.visible&&deskChair.visible);
+seatAt('sofa','Sit on the sofa',[[3.6,.55,4.35],[3.6,.55,4.95],[3.6,.55,5.45]],{x:3.55,y:1.08,z:4.85,yaw:Math.PI/2,pit:-.06},null,'sofa');
+seatAt('bed','Lie on the bed',[[1.7,.62,3.37],[1.05,.64,3.37],[1.7,.62,3.95]],{x:.42,y:.98,z:3.37,yaw:Math.PI/2,pit:.12},null,'bed');
+seatAt(null,'Sit at the desk',[[1.8,.75,6.05],[1.95,1.1,6.05]],{x:1.82,y:1.18,z:6.05,yaw:Math.PI/2,pit:-.16},()=>deskChair.visible,'deskChair');
 seatAt(null,'Sit at the bar',[[4.3,.65,2.28],[4.85,.65,2.28],[5.4,.65,2.28]],{x:4.85,y:1.2,z:2.32,yaw:Math.PI,pit:-.25},()=>gLong.visible);
   }
 };

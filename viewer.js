@@ -1,16 +1,18 @@
-/* The shared viewer. It draws the flat named by ?flat= in window.FLATS: dollhouse, walk mode, guided tour and things to use. */
+/* The engine. It draws the flat named by ?flat= in window.FLATS and moves you through it: first person, third person, the floor
+   plan (flat or as a dollhouse) and the guided tour. What stands in the flat is kept by design.js; every button is in studio.js.
+   Both work through window.Bair, put together at the end of this file. */
 (function(){
 // only the flat's own keys count, so ?flat=constructor and the like fall back instead of crashing
-const QS=new URLSearchParams(location.search),FKEY=(QS.get('flat')||'c').toLowerCase(),FOUND=Object.prototype.hasOwnProperty.call(window.FLATS,FKEY);
+const QS=new URLSearchParams(location.search),FKEY=(window.BAIR_FLAT||QS.get('flat')||'c').toLowerCase(),FOUND=Object.prototype.hasOwnProperty.call(window.FLATS,FKEY);
 if(!FOUND)console.warn('No flat called "'+FKEY+'", showing unit C.');
-const FLAT=FOUND?window.FLATS[FKEY]:window.FLATS.c,{w:W,d:D,h:H}=FLAT.size,[CX,CZ]=FLAT.center;
+const FLATKEY=FOUND?FKEY:'c',FLAT=window.FLATS[FLATKEY],{w:W,d:D,h:H}=FLAT.size,[CX,CZ]=FLAT.center;
 // language: ?lang= first, then the one saved under localStorage 'bair.lang' (set here, or by any page that shares the key). A flat only switches if it has its own words in
 // that language (i18n.<lang> in its file), so a half-translated page never appears; unit C, for one, stays in English.
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){}return null;};
 // Only languages that really exist count (own keys, as with ?flat=), so ?lang=constructor or a typo neither wins nor gets saved.
 // The visitor's choice is kept even on a flat that has to stay in English, so their way back and onward keeps it.
 const own=(o,k)=>!!o&&Object.prototype.hasOwnProperty.call(o,k),known=k=>k==='en'||own(window.I18N,k);
-const QL=(QS.get('lang')||'').toLowerCase(),SL=(store('bair.lang')||'').toLowerCase();
+const QL=(window.BAIR_LANG||QS.get('lang')||'').toLowerCase(),SL=(store('bair.lang')||'').toLowerCase();
 const ASKED=known(QL)?QL:known(SL)?SL:'en',PACK=own(window.I18N,ASKED)?window.I18N[ASKED]:null,LOC=own(FLAT.i18n,ASKED)?FLAT.i18n[ASKED]:null;
 const LANG=ASKED!=='en'&&PACK&&LOC?ASKED:'en',L=LANG==='en'?{}:LOC;
 if(QL&&QL===ASKED)store('bair.lang',ASKED);
@@ -21,57 +23,14 @@ function tr(s,vars){if(typeof s!=='string')return s;
   return vars?o.replace(/\{(\w+)\}/g,(m,k)=>vars[k]):o;}
 document.documentElement.lang=LANG;
 document.title=L.title||FLAT.title;
-document.querySelector('aside').innerHTML=L.panel||FLAT.panel;
-// links to other flats carry the visitor's language, which matters when the browser keeps no storage
-document.querySelectorAll('aside a[href^="?flat="]').forEach(a=>{const p=new URLSearchParams(a.getAttribute('href'));if(!p.has('lang'))p.set('lang',ASKED);a.setAttribute('href','?'+p);});
-const CARD=Object.assign({},FLAT.card,L.card);
-// a line with an icon keeps it: the text goes in its span
-Object.keys(CARD).forEach(k=>{const e=document.querySelector('#welcome .'+k);(e.querySelector('span')||e).textContent=CARD[k];});
-// the page's own labels carry data-t; only their first run of text is swapped, so a count or key cap inside stays
-document.querySelectorAll('[data-t]').forEach(e=>{const n=[...e.childNodes].find(c=>c.nodeType===3&&c.nodeValue.trim());
-  if(n)n.nodeValue=n.nodeValue.replace(n.nodeValue.trim(),tr(n.nodeValue.trim()));});
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
-const ic=k=>'<svg class="i" aria-hidden="true"><use href="#i-'+k+'"/></svg>';
-/* the panel: the flat's own words, set out as the controls redesign draws them. The flat files stay as they are;
-   only the order and the decoration change here, so every word in them shows as written. */
-const aside=document.querySelector('aside');
-(()=>{
-  // top row: the languages this flat has, as a two-part switch, and the button that folds the panel away
-  const top=document.createElement('div');top.className='ptop';
-  const langs=Object.keys(FLAT.i18n||{}).filter(k=>own(window.I18N,k)).concat('en');
-  if(langs.length>1){const nav=document.createElement('nav'),q=k=>{const p=new URLSearchParams(location.search);p.set('lang',k);return '?'+p;};
-    nav.className='langs';nav.setAttribute('aria-label',tr('Language'));
-    nav.innerHTML=langs.map(k=>'<a href="'+q(k)+'" hreflang="'+k+'" lang="'+k+'"'+(k===LANG?' aria-current="true"':'')+'>'+(k==='en'?'English':esc(window.I18N[k].name))+'</a>').join('');
-    top.appendChild(nav);}
-  top.insertAdjacentHTML('beforeend','<button id="bHide" class="ib" data-ui aria-pressed="false" aria-controls="panel" aria-label="'+esc(tr('Hide panel'))+'" title="'+esc(tr('Hide panel'))+'">'+ic('right')+'</button>');
-  aside.prepend(top);
-  // on phones the panel is a sheet: a handle to pull it up, named for the rooms it lists
-  const roomsH=[...aside.querySelectorAll('section')].find(s=>s.querySelector('table'));
-  aside.insertAdjacentHTML('afterbegin','<button class="grab" id="grab" data-ui aria-expanded="false" aria-controls="panel" aria-label="'+esc((roomsH&&roomsH.querySelector('h2')||aside.querySelector('h1')).textContent.trim())+'"></button>');
-  // a link to another flat becomes a quiet row with an arrow
-  aside.querySelectorAll('.sub>a[href^="?flat="]').forEach(a=>{a.classList.add('go');a.insertAdjacentHTML('beforeend',ic('arrow'));a.parentNode.classList.add('gop');});
-  const head=aside.querySelector('header');
-  // where the time of day goes on a phone, under the flat's name (empty, and hidden, on a computer)
-  head.querySelector('h1').insertAdjacentHTML('afterend','<div id="todSlot"></div>');
-  // things to try, filled in with the goals further down; shown while walking
-  head.insertAdjacentHTML('afterend','<section id="try"><h2 tabindex="-1"><span>'+esc(tr('Things to try'))+'</span><span class="n"></span></h2><div class="prog"><i></i></div><ul class="goals"></ul></section>');
-  // view: two buttons with icons, and the labels as a switch
-  const vb=aside.querySelectorAll('#views button');if(vb[0])vb[0].insertAdjacentHTML('afterbegin',ic('over'));if(vb[1])vb[1].insertAdjacentHTML('afterbegin',ic('top'));
-  const bl=el('bLabels');if(bl){bl.className='swrow';bl.innerHTML='<span>'+ic('tag')+'<span>'+bl.innerHTML+'</span></span><i class="knob"></i>';}
-  // rooms: a list with a bar for each room's size against the biggest, and their total
-  aside.querySelectorAll('table').forEach(t=>{const rows=[...t.rows].filter(r=>r.cells.length===2);if(!rows.length)return;
-    const data=rows.map(r=>({name:r.cells[0].textContent.trim(),area:r.cells[1].textContent.trim(),n:parseFloat(r.cells[1].textContent)||0}));
-    const max=Math.max.apply(null,data.map(d=>d.n))||1,unit=(data[0].area.match(/[^\d.,\s][^\d]*$/)||[''])[0].trim();
-    const ul=document.createElement('ul');ul.className='rooms';
-    ul.innerHTML=data.map(d=>'<li data-room="'+esc(d.name)+'"><b>'+esc(d.name)+'</b><span class="a">'+esc(d.area)+'</span><i aria-hidden="true" style="--w:'+(d.n/max*100).toFixed(1)+'%"></i></li>').join('');
-    const tot=document.createElement('p');tot.className='tot';
-    tot.innerHTML='<span>'+esc(tr('Total'))+'</span><span>'+data.reduce((s,d)=>s+d.n,0).toFixed(2)+(unit?' '+esc(unit):'')+'</span>';
-    t.replaceWith(ul);ul.after(tot);});
-  aside.querySelectorAll('.note').forEach(n=>n.insertAdjacentHTML('afterbegin',ic('info')));
-  function el(id){return document.getElementById(id);}
-})();
-// without a 3D view the welcome card's buttons would do nothing, so put the message in its place
-function fail(msg){const e=document.getElementById('err');if(msg)e.textContent=msg;e.style.display='grid';document.getElementById('welcome').hidden=true;document.body.classList.add('no3d');}
+// the flat's own words go into the page before it is built: unit C's options look for their buttons in them
+document.getElementById('flatwords').innerHTML=L.panel||FLAT.panel;
+// what studio.js and design.js listen to: Bair.on('view',fn)
+const ears={};const on=(name,fn)=>{(ears[name]=ears[name]||[]).push(fn);},emit=(name,...a)=>(ears[name]||[]).forEach(f=>f(...a));
+// without a 3D view the controls would do nothing, so the message takes their place
+function fail(msg){const e=document.getElementById('err');e.textContent=msg||tr('This 3D view needs WebGL, which this browser has turned off.');e.hidden=false;document.body.classList.add('no3d');
+  const to=LANG!=='en'?'en':Object.keys(FLAT.i18n||{}).find(k=>known(k));if(to){const a=document.createElement('a'),u=new URL(location.href);u.searchParams.set('lang',to);a.href=u.href;a.lang=to;a.textContent=to==='en'?'English':window.I18N[to].name;e.append(' ',a);}
+  const l=document.getElementById('loading');if(l)l.hidden=true;}
 if(!window.THREE){fail(tr('The 3D library could not be loaded. Check your connection and reload the page.'));return;}
 const canvas=document.getElementById('c'), stage=document.getElementById('stage');
 const calm=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -85,31 +44,28 @@ const ANISO=Math.min(LOWQ?2:8,renderer.capabilities.getMaxAnisotropy());
 // the shadow map is redrawn only when something that casts or receives a shadow changes (see shadowsChanged)
 renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate=false;
 renderer.outputEncoding=THREE.sRGBEncoding;
-// After the GPU drops and restores the context, everything that was drawn into a GPU texture is gone: the shadow map
-// and the realistic-lighting environment map. Build them again and draw a frame. (Meshes and images re-upload by themselves.)
+// After the GPU drops and restores the context, everything that was drawn into a GPU texture is gone: the shadow map, the
+// reflections and the light volume. Build them again and draw a frame. (Meshes and images re-upload by themselves.)
 canvas.addEventListener('webglcontextrestored',()=>{
   if(envRT){envRT=null;if(realActive){makeEnv();scene.environment=envRT.texture;}}
   if(photo)photo.reset();else if(realActive)makePhoto();   // one turned on while the context was gone starts now
+  if(daylight&&daylight.reset)daylight.reset();
   shadowsChanged();});
 // draw only when something changed; walking, the tour and camera flights draw every frame
-let needsRender=true,shadowsDirty=true,bakeDirty=true;   // bakeDirty: the merged meshes are stale (see rebake)
+let needsRender=true,shadowsDirty=true,bakeDirty=true,colDirty=true;   // bakeDirty: the merged meshes are stale (see rebake)
 function invalidate(){needsRender=true;}
-function shadowsChanged(){shadowsDirty=true;needsRender=true;}
+function shadowsChanged(){shadowsDirty=colDirty=true;needsRender=true;}
+// something was added, taken away, moved or repainted
+function changed(){bakeDirty=true;shadowsChanged();}
 
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(40,1,0.1,100);
 
-/* ---------- styles ---------- */
-const STYLES={
-  mono:{name:'Black & White',tag:'White walls, black accents, your oak floor',desc:'White walls and furniture with matte black desk, shelves and fixtures. The laminate floor already laid is warm oak, so it stays as the one warm tone. Figures on black shelves with white light stand out.',
-    bg:'#e3e5e8',floor:'#b48650',tile:'#e7e9ec',wall:'#ffffff',wood:'#1f2024',woodDark:'#0e0f12',sofa:'#d9dbdf',rug:'#f3f3f4',fabric:'#ffffff',accent:'#26272b',counter:'#ffffff',cabinet:'#f4f4f5',led:'#ffffff',sun:.8},
-  japandi:{name:'Warm Japandi',tag:'Oak, linen, sage green',desc:'Calm and uncluttered. Light oak, off-white walls and low furniture make 40 m² feel larger. Figures become the only strong colour in the room.',
-    bg:'#d9d3c8',floor:'#c9a67a',tile:'#cfcac0',wall:'#f2ede4',wood:'#b98b5e',woodDark:'#5b4636',sofa:'#b3ab9b',rug:'#e6dccb',fabric:'#d8cdb9',accent:'#7a8c6e',counter:'#ece7df',cabinet:'#dccbb2',led:'#ffd08a',sun:.7},
-  dark:{name:'Night Setup',tag:'Charcoal, walnut, purple light',desc:'Built around the gaming desk. Dark walls and walnut cut screen reflections, and purple LED strips light the desk and the figure cabinets.',
-    bg:'#191b22',floor:'#6a5444',tile:'#4a4d55',wall:'#565a65',wood:'#4a382f',woodDark:'#232326',sofa:'#2e3139',rug:'#4c4f58',fabric:'#3d4250',accent:'#8a5cf6',counter:'#26262b',cabinet:'#363940',led:'#a06bff',sun:.6},
-  scandi:{name:'Bright Scandi',tag:'White, pale birch, dusty blue',desc:'The brightest option, good for long Ulaanbaatar winters. White walls and pale wood bounce daylight deep into the plan, with a blue sofa and mustard accents.',
-    bg:'#e6ecf2',floor:'#e0c9a6',tile:'#dfe4e8',wall:'#ffffff',wood:'#e1cba8',woodDark:'#a98c68',sofa:'#8399b0',rug:'#f1eee8',fabric:'#f3f2ee',accent:'#e2ad3b',counter:'#ffffff',cabinet:'#f1f1ee',led:'#cfe9ff',sun:.7}
-};
+/* ---------- materials ---------- */
+// Hex colours are what the eye sees; the renderer works in linear light. The flats give plain hex colours, so once a flat is
+// built every material is converted, once (see toLinear). The colours that follow the palette are set already converted.
+const lin=c=>new THREE.Color(c).convertSRGBToLinear();
+const linDone=new WeakSet();
 const M={};
 function mat(k,o){M[k]=new THREE.MeshStandardMaterial(Object.assign({roughness:.85,metalness:0},o||{}));return M[k];}
 ['floor','tile','wall','wood','woodDark','sofa','rug','fabric','accent','counter','cabinet'].forEach(k=>mat(k));
@@ -190,7 +146,7 @@ function box(x0,z0,x1,z1,y0,y1,m,parent,noShadow,radius){
   const b=new THREE.Mesh(g,typeof m==='string'?M[m]:m);
   b.position.set((x0+x1)/2,(y0+y1)/2,(z0+z1)/2);
   if(typeof m==='string'&&!/^(screen|tv|art)/.test(m))metreUV(g,b.position.x,b.position.y,b.position.z);
-  if(!noShadow){b.castShadow=true;b.receiveShadow=true;}
+  b.castShadow=!noShadow;b.receiveShadow=true;   // everything receives, or the sun would shine on it through the walls
   (parent||root).add(b);return b;
 }
 function cyl(x,z,r,y0,y1,m,parent,r2){
@@ -228,9 +184,15 @@ function plant(x,z,h,par){cyl(x,z,.14,0,.3,'pot',par,.17);cyl(x,z,.155,.3,.305,'
     l.scale.set(.095*size,.008,.045*size);l.rotation.set(0,-a,.55-t*.9,'YZX');}}
 // real reflections, only while inside: each mirror draws the scene a second time
 const mirrors=[];
-function mirror(w,h,x,y,z,ry,par){if(!THREE.Reflector)return;
-  const m=new THREE.Reflector(new THREE.PlaneGeometry(w,h),{textureWidth:512,textureHeight:768,color:0x7f7f7f,clipBias:.003});
-  m.getRenderTarget().texture.encoding=THREE.sRGBEncoding;m.position.set(x,y,z);m.rotation.y=ry;m.visible=false;m.userData.mirror=true;par.add(m);mirrors.push(m);}
+let plainGlass=null;   // a stand-in where nothing is reflected: on the buttons' pictures, or when the reflector did not load
+function mirrorOf(geo,x,y,z,par){if(!THREE.Reflector||window.Bair&&window.Bair.plainMirror){plainGlass=plainGlass||new THREE.MeshStandardMaterial({color:lin('#cfd8dc'),roughness:.12,metalness:.35});linDone.add(plainGlass);const s=mesh(geo,plainGlass,x,y,z,par);return s;}
+  // clipBias below zero: a mirror does not show its own frame, which came out as a saw-tooth edge
+  const m=new THREE.Reflector(geo,{textureWidth:LOWQ?384:640,textureHeight:LOWQ?576:960,color:0x7f7f7f,clipBias:-.01});
+  geo.computeBoundingBox();const b=geo.boundingBox;m.userData.half=[(b.max.x-b.min.x)*.45,(b.max.y-b.min.y)*.45];m.userData.mid=[(b.max.x+b.min.x)/2,(b.max.y+b.min.y)/2];
+  m.getRenderTarget().texture.encoding=THREE.sRGBEncoding;m.position.set(x,y,z);m.visible=false;m.userData.mirror=true;par.add(m);mirrors.push(m);return m;}
+function mirror(w,h,x,y,z,ry,par){mirrorOf(new THREE.PlaneGeometry(w,h),x,y,z,par).rotation.y=ry;}
+// a piece taken away gives its mirror's picture back
+function dropMirrors(g){g.traverse(o=>{if(!o.userData.mirror)return;const i=mirrors.indexOf(o);if(i>=0)mirrors.splice(i,1);o.getRenderTarget().dispose();o.material.dispose();});}
 // gaming chair facing -z: five-spoke base on casters, bolstered seat and back, headrest, arms
 function gamingChair(g){
   for(let i=0;i<5;i++){const spoke=new THREE.Group();spoke.rotation.y=i*Math.PI*.4;g.add(spoke);
@@ -252,9 +214,9 @@ function wc(par,x,z,ry){const g=new THREE.Group();g.position.set(x,0,z);g.rotati
 function tap(x,y,z,ry,par,m){m=m||'black';const g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=ry;par.add(g);
   const bend=new THREE.CatmullRomCurve3([[0,0,0],[0,.19,0],[0,.25,.035],[0,.245,.11],[0,.2,.14]].map(q=>new THREE.Vector3(q[0],q[1],q[2])));
   cyl(0,0,.022,0,.025,m,g);mesh(new THREE.TubeGeometry(bend,32,.011,10,false),m,0,0,0,g);box(.015,-.006,.07,.006,.06,.074,m,g);}
-function chair(cx,cz,rot,m){const g=new THREE.Group();g.position.set(cx,0,cz);g.rotation.y=rot;root.add(g);
+function chair(cx,cz,rot,m,par){const g=new THREE.Group();g.position.set(cx,0,cz);g.rotation.y=rot;(par||root).add(g);
   box(-.2,-.2,.2,.2,.42,.46,m,g);box(-.2,.17,.2,.2,.46,.85,m,g);
-  [[-.19,-.19],[.16,-.19],[-.19,.16],[.16,.16]].forEach(p=>box(p[0],p[1],p[0]+.03,p[1]+.03,0,.42,'black',g));}
+  [[-.19,-.19],[.16,-.19],[-.19,.16],[.16,.16]].forEach(p=>box(p[0],p[1],p[0]+.03,p[1]+.03,0,.42,'black',g));return g;}
 
 /* ---------- walls (rebuilt when height changes) ---------- */
 const LOW=1.15;let fullWalls=true;
@@ -311,81 +273,66 @@ function framed(x,z,w,y,h,art,par){box(x,z-.03,x+.022,z+w+.03,y-.03,y+h+.03,'bla
 const hemi=new THREE.HemisphereLight(0xffffff,0x8a8378,.5);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xfff4e2,1);sun.position.set(-2,11,13);sun.target.position.set(CX,0,CZ);
 sun.castShadow=true;sun.shadow.mapSize.setScalar(LOWQ?1024:2048);
-const sc=sun.shadow.camera;sc.left=-7;sc.right=7;sc.top=7;sc.bottom=-7;sc.near=1;sc.far=40;sun.shadow.bias=-.0006;sun.shadow.radius=3;
+const sc=sun.shadow.camera;sc.left=-7;sc.right=7;sc.top=7;sc.bottom=-7;sc.near=1;sc.far=40;sun.shadow.bias=-.0006;sun.shadow.normalBias=.025;sun.shadow.radius=3;
 scene.add(sun,sun.target);
 const fill=new THREE.DirectionalLight(0xdfe8ff,.15);fill.position.set(9,6,-5);scene.add(fill);
+// how bright everything is: tuned together, for colours in linear light
+const SUN=2.6,HEMI=1.05,ENV=.55,TV_K=.95,AO_K=.55,EXPO=.92;
+let daylight=null;   // see daylight.js
 
-/* ---------- room labels ---------- */
-const labelG=new THREE.Group();root.add(labelG);
-const labels=[],LABEL_FONTS=['600 54px "IBM Plex Sans"','500 42px "IBM Plex Sans"'];
-function drawLabel(l){const g=l.g;g.clearRect(0,0,512,160);
-  g.fillStyle='rgba(15,26,43,.86)';const r=28;g.beginPath();g.moveTo(r,8);g.arcTo(504,8,504,152,r);g.arcTo(504,152,8,152,r);g.arcTo(8,152,8,8,r);g.arcTo(8,8,504,8,r);g.fill();
-  g.textAlign='center';g.fillStyle='#fff';g.font=LABEL_FONTS[0]+',sans-serif';g.fillText(l.t1,256,72);
-  g.fillStyle='#f39a1f';g.font=LABEL_FONTS[1]+',sans-serif';g.fillText(l.t2,256,128);}
-function label(t1,t2,x,z,y){t1=tr(t1);t2=tr(t2);const c=document.createElement('canvas');c.width=512;c.height=160;
-  const l={g:c.getContext('2d'),t1,t2,tex:new THREE.CanvasTexture(c)};drawLabel(l);labels.push(l);
-  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:l.tex,depthTest:false,transparent:true,toneMapped:false}));
-  s.scale.set(1.15,.36,1);s.position.set(x,y||2.05,z);s.renderOrder=10;labelG.add(s);}
-// the labels are drawn before the web font arrives, so draw them again once it has
-if(document.fonts&&document.fonts.load)Promise.all(LABEL_FONTS.map(f=>document.fonts.load(f,'Aa1²АаӨөҮү')))
-  .then(()=>{labels.forEach(l=>{drawLabel(l);l.tex.needsUpdate=true;});invalidate();}).catch(()=>{});
-
-/* ---------- camera control ---------- */
-const VIEWS=FLAT.views,o=VIEWS.over;
-const cam={az:o.az,el:o.el,d:o.d,t:new THREE.Vector3().fromArray(o.t)};
-let tween=null;
-function go(v){if(mode&&mode!=='orbit'){enterOrbit(v);return;}const a=VIEWS[v];tween={t0:performance.now(),from:{az:cam.az,el:cam.el,d:cam.d,t:cam.t.clone()},to:a};
-  // take the short way round
-  let da=a.az-cam.az;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;tween.daz=da;}
-function place(){
-  const ce=Math.cos(cam.el);
-  camera.position.set(cam.t.x+cam.d*ce*Math.sin(cam.az),cam.t.y+cam.d*Math.sin(cam.el),cam.t.z+cam.d*ce*Math.cos(cam.az));
-  camera.lookAt(cam.t);
-}
-const ptrs=new Map();let lastPinch=0,lastMid=null;
-function pan(dx,dy){const k=cam.d*.0012;const r=new THREE.Vector3(Math.cos(cam.az),0,-Math.sin(cam.az));const f=new THREE.Vector3(Math.sin(cam.az),0,Math.cos(cam.az));
-  cam.t.addScaledVector(r,-dx*k).addScaledVector(f,-dy*k);cam.t.x=Math.max(-2,Math.min(W+2,cam.t.x));cam.t.z=Math.max(-2,Math.min(D+3.25,cam.t.z));}
-canvas.addEventListener('contextmenu',e=>e.preventDefault());
-canvas.addEventListener('pointerdown',e=>{if(document.pointerLockElement===canvas)return;canvas.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY,b:e.button,s:e.shiftKey});tween=null;lastPinch=0;lastMid=null;});
-canvas.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(!p)return;invalidate();const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
-  if(mode!=='orbit'){if(mode==='walk'){walk.yaw+=dx*.0045;walk.pit=Math.max(-1.2,Math.min(1.2,walk.pit+dy*.0035));}return;}
-  if(ptrs.size===1){if(p.b===2||p.s)pan(dx,dy);else{cam.az-=dx*.006;cam.el=Math.max(.08,Math.min(1.555,cam.el+dy*.005));}}
-  else if(ptrs.size===2){const a=[...ptrs.values()];const dist=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);const mid={x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2};
-    if(lastPinch){cam.d=Math.max(2.5,Math.min(26,cam.d*lastPinch/dist));pan(mid.x-lastMid.x,mid.y-lastMid.y);}lastPinch=dist;lastMid=mid;}});
-['pointerup','pointercancel'].forEach(n=>canvas.addEventListener(n,e=>{ptrs.delete(e.pointerId);lastPinch=0;}));
-canvas.addEventListener('wheel',e=>{e.preventDefault();tween=null;cam.d=Math.max(2.5,Math.min(26,cam.d*Math.exp(e.deltaY*.001)));},{passive:false});
-
-/* ---------- UI ---------- */
-let current='mono';
-const sEl=document.getElementById('styles');
-Object.keys(STYLES).forEach(k=>{const s=STYLES[k];const b=document.createElement('button');b.dataset.s=k;
-  b.innerHTML='<span class="sw">'+['wall','floor','sofa','accent'].map(c=>'<i style="background:'+s[c]+'"></i>').join('')+'</span><span>'+s.name+'<small>'+s.tag+'</small></span>';
-  b.addEventListener('click',()=>setStyle(k));if(sEl)sEl.appendChild(b);});
-function setStyle(k){current=k;const s=STYLES[k];
-  ['floor','tile','wall','wood','woodDark','sofa','rug','fabric','accent','counter','cabinet'].forEach(n=>M[n].color.set(s[n]));
-  M.led.emissive.set(s.led);M.led.color.set(s.led);
-  scene.background=new THREE.Color(s.bg);sun.intensity=s.sun;hemi.intensity=k==='dark'?.5:.5;if(todReady)applyTod();invalidate();
-  if(sEl){document.getElementById('desc').textContent=s.desc;
-    sEl.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===k));}}
-document.getElementById('views').addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(b.dataset.v);});
-const bW=document.getElementById('bWalls')||document.createElement('button'),bL=document.getElementById('bLabels');
-bW.addEventListener('click',()=>{fullWalls=!fullWalls;bW.setAttribute('aria-pressed',fullWalls);buildWalls();});
-bL.addEventListener('click',()=>{labelG.visible=!labelG.visible;bL.setAttribute('aria-pressed',labelG.visible);});
+/* ---------- the pieces ---------- */
+// what the furniture in pieces/ is made with: it asks for colours by their role in the palette
+const PALS=window.PALETTES;let palette=PALS[0],paintHex=null;
+/* The graphics card has to prepare a program for every mix of pictures a material has, and that is most of the wait at the start.
+   A plain material therefore gets a white picture and a white glow picture: it looks the same and shares a program. */
+const white=(()=>{const c=document.createElement('canvas');c.width=c.height=1;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,1,1);const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t;})();
+function even(m){if(!m||!m.isMeshStandardMaterial||m.isMeshPhysicalMaterial||m.toneMapped===false)return m;
+  if(!m.map)m.map=white;if(!m.emissiveMap)m.emissiveMap=white;m.needsUpdate=true;return daylight?daylight.patch(m):m;}
+const pieceKit=window.PieceKit({palette,aniso:ANISO,lite:LOWQ,screen:M.tv,monitor:M.screen,
+  mirror:(geo,x,y,z,g)=>mirrorOf(geo,x,y,z,g),onMaterial:m=>{linDone.add(m);even(m);if(daylight)daylight.patch(m);if(realActive)m.envMapIntensity=envK();}});
+// a new palette repaints the walls, the flat's own furniture and every piece, in place. paint: a wall colour of its own
+let kitPal=null;
+function setPalette(key,paint){palette=PALS.find(p=>p.key===key)||PALS[0];paintHex=paint||null;const p=palette;
+  const c={wall:paintHex||p.wall,wood:p.wood,woodDark:p.wood2,sofa:p.main,rug:p.soft,fabric:p.soft,accent:p.accent,led:p.led};
+  Object.keys(c).forEach(k=>M[k].color.copy(lin(c[k])));M.led.emissive.copy(lin(p.led));
+  if(M.walnutDark)M.walnutDark.color.copy(lin(p.wall)).lerp(lin(p.wood),.12);
+  // cupboards and worktops stay near white, except where the whole home is dark
+  const dark=p.key==='night';M.counter.color.copy(lin(dark?'#26262b':'#fbfaf7'));M.cabinet.color.copy(lin(dark?'#363940':'#f3f2ee'));
+  // only another palette touches the pieces, not a wall colour; and only drawings on show are done again at once
+  if(kitPal!==p){kitPal=p;const shown=new Set();root.traverse(o=>{if(o.material)[].concat(o.material).forEach(m=>shown.add(m));});pieceKit.setPalette(p,shown);}
+  applyTod();relight();changed();emit('palette');}
 
 /* ---------- the flat ---------- */
-const flat=FLAT.build({M,mat,canvasTex,root,box,cyl,legs,figure,mesh,paint,plant,mirror,gamingChair,wc,tap,chair,fit,plate,walls,buildWalls,label,dressG,curtain,rod,book,cup,lathe,bowl,artwork,framed});
-setStyle(current);
+// pieces the flat brings itself, instead of taking them from pieces/ (see design.js)
+const natives={};
+const flat=FLAT.build({M,mat,canvasTex,root,box,cyl,legs,figure,mesh,paint,plant,mirror,gamingChair,wc,tap,chair,fit,plate,walls,buildWalls,dressG,curtain,rod,book,cup,lathe,bowl,artwork,framed,
+  native:(key,def)=>{natives[key]=Object.assign({key,on:'floor',tint:null},def);}});
 
-/* ---------- walk inside, time of day, guided tour ---------- */
-var mode='orbit',uiMode='orbit',todReady=false;
 const el$=id=>document.getElementById(id);
 const clamp01=v=>Math.max(0,Math.min(1,v));
 const sstep=v=>{v=clamp01(v);return v*v*(3-2*v);};
+// the rooms, as the plan and the room list know them: {key,name,area,rects,cam}
+const PLACES=FLAT.places.map(p=>Object.assign({},p,{label:tr(p.name),area:tr(p.area)}));
+const inRect=(r,x,z)=>x>=r[0]&&x<=r[2]&&z>=r[1]&&z<=r[3];
+function placeAt(x,z){let best=null,bd=1e9;
+  for(const p of PLACES)for(const r of p.rects){const dx=Math.max(r[0]-x,0,x-r[2]),dz=Math.max(r[1]-z,0,z-r[3]),d=dx*dx+dz*dz;if(d<bd){bd=d;best=p;}}
+  return best;}
+// a ray against the walls as they stand: how far to the first one, which one, and the way its face looks
+const wallTall=w=>wallShown(w);
+function rayWalls(ox,oy,oz,dx,dy,dz,far){let best=null,bt=far==null?1e9:far;
+  for(const w of WALLS){if(!wallTall(w))continue;let t0=-1e9,t1=1e9,ax=0,sg=0;
+    for(const [o,d,a,b,i] of [[ox,dx,w[0],w[2],0],[oy,dy,w[4],w[5],1],[oz,dz,w[1],w[3],2]]){
+      if(Math.abs(d)<1e-9){if(o<a||o>b){t0=1e9;break;}continue;}
+      let u=(a-o)/d,v=(b-o)/d,s=-1;if(u>v){const q=u;u=v;v=q;s=1;}if(u>t0){t0=u;ax=i;sg=s;}t1=Math.min(t1,v);if(t0>t1){t0=1e9;break;}}
+    if(t0>1e-4&&t0<bt){bt=t0;best={t:t0,wall:w,mat:w[6],nx:ax===0?sg:0,ny:ax===1?sg:0,nz:ax===2?sg:0};}}
+  return best;}
 
+/* ---------- light inside ---------- */
 // ceiling and lamps, only drawn while the camera is inside a room
 const ceilG=new THREE.Group();ceilG.visible=false;scene.add(ceilG);
 mat('ceil',{color:'#f6f6f4',roughness:.95});
 mat('ceilLight',{color:'#fffaf0',emissive:'#ffe2a8',emissiveIntensity:.25,roughness:.5});
+M.ceil.shadowSide=THREE.FrontSide;   // its shadow starts at the top, so no sun slips in along the edge
 box(-.2,-.2,W+.2,D+.2,H,H+.1,'ceil',ceilG);
 // ceiling discs, each belonging to a room
 const discs=FLAT.ceilingDiscs.map(p=>{
@@ -393,66 +340,73 @@ const discs=FLAT.ceilingDiscs.map(p=>{
 const LAMPS=FLAT.lamps.map(p=>{const l=new THREE.PointLight(0xffd9a0,0,6.5,1.4);l.position.set(p[0],2.2,p[1]);scene.add(l);return l;});
 const ROOMS=FLAT.rooms,ROOM_NAMES=L.rooms||ROOMS;
 const lights={switched:ROOMS.map(()=>null),night:0};   // null: the room follows the time of day
-const lit=i=>lights.switched[i]===null?lights.night>.05:lights.switched[i];
+const lit=i=>lights.switched[i]===null?lights.night>.05||!!(daylight&&daylight.ok&&DARK[i]):lights.switched[i];
+// the lamps that stand and hang about (design.js). Where there are some, the light on the ceiling is dimmed in the evening
+// unless someone turns it on
+let ownLamps=[],dim=[];
+function lampsNow(){ownLamps=hook.lamps?hook.lamps():[];const at=new Set(ownLamps.map(l=>placeAt(l.x,l.z)));dim=LAMPS.map(l=>at.has(placeAt(l.position.x,l.position.z))?(palette.key==='night'?K.cosyNight:K.cosy):1);}
 function lightRooms(){const n=lights.night;
-  LAMPS.forEach((l,i)=>{const sw=lights.switched[i];l.intensity=sw===null?.95*n:sw?.4+.55*n:0;});
-  discs.forEach(d=>{d.mesh.material.emissiveIntensity=lit(d.room)?(lights.switched[d.room]?.9+1.8*n:.25+2.4*n):.06;});invalidate();}
+  LAMPS.forEach((l,i)=>{const sw=lights.switched[i];l.userData.k=sw===null?.95*n:sw?.4+.55*n:0;l.intensity=l.userData.k;});if(todReady){lightLamps();syncCeil();}
+  discs.forEach(d=>{d.mesh.material.emissiveIntensity=lit(d.room)?(lights.switched[d.room]?.9+1.8*n:.25+2.4*n*(dim[d.room]||1)):.06;});invalidate();}
 
-/* view from the windows: an invented skyline with mountains behind it, only drawn while inside */
+/* the view from the windows, only drawn while inside (outlook.js) */
 const viewG=new THREE.Group();viewG.visible=false;scene.add(viewG);
-function layer(geo,map,order){
-  const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:map,side:THREE.BackSide,transparent:true,depthWrite:false,toneMapped:false}));
-  m.position.set(CX,1.5,CZ);m.renderOrder=order;viewG.add(m);return m;}
-const ring=r=>new THREE.CylinderGeometry(r,r,32,64,1,true,Math.PI);   // the seam faces north, where there is no window
-const skyCtx=document.createElement('canvas').getContext('2d');skyCtx.canvas.width=4;skyCtx.canvas.height=256;
-const skyTex=new THREE.CanvasTexture(skyCtx.canvas);skyTex.encoding=THREE.sRGBEncoding;
-let lightsCtx;
-const cityTex=canvasTex(2048,1024,(g,W2,H2)=>{
-  const lit=document.createElement('canvas');lit.width=W2;lit.height=H2;lightsCtx=lit.getContext('2d');
-  let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
-  const horizon=H2/2;
-  [['#93a3ba',62,3,7],['#75879f',34,5,11]].forEach(m=>{g.fillStyle=m[0];g.beginPath();g.moveTo(0,H2);
-    for(let x=0;x<=W2;x+=8){const a=x/W2*Math.PI*2;g.lineTo(x,horizon-m[1]-22*Math.sin(a*m[2]+1)-11*Math.sin(a*m[3]));}
-    g.lineTo(W2,H2);g.fill();});
-  const ground=g.createLinearGradient(0,horizon,0,H2);ground.addColorStop(0,'#a3a6a8');ground.addColorStop(1,'#6f7378');
-  g.fillStyle=ground;g.fillRect(0,horizon,W2,H2-horizon);
-  const walls=['#d8d3ca','#c3c8cf','#b8a899','#e3e1dc','#9aa6b4','#c99f86'];
-  // far row first, then nearer and lower-standing blocks that look taller
-  [[120,516,14,34,18,70],[70,556,22,48,40,120],[34,660,40,80,80,190]].forEach(row=>{
-    const [n,base,w0,w1,h0,h1]=row;
-    for(let i=0;i<n;i++){const w=w0+rnd()*(w1-w0),h=h0+rnd()*(h1-h0),x=(i+rnd()*.7)*W2/n,y=base+rnd()*24-h;
-      g.fillStyle=walls[Math.floor(rnd()*walls.length)];g.fillRect(x,y,w,h);
-      g.fillStyle='rgba(0,0,0,.16)';g.fillRect(x+w*.72,y,w*.28,h);g.fillRect(x,y,w,3);
-      lightsCtx.clearRect(x,y,w,h);
-      for(let wy=y+8;wy<y+h-8;wy+=11)for(let wx=x+4;wx<x+w-4;wx+=7){
-        g.fillStyle='rgba(30,45,70,.5)';g.fillRect(wx,wy,3,6);
-        if(rnd()<.3){lightsCtx.fillStyle=rnd()<.8?'#ffd58a':'#cfe4ff';lightsCtx.fillRect(wx,wy,3,6);}}}
-  });
-});
-const lightsTex=new THREE.CanvasTexture(lightsCtx.canvas);lightsTex.encoding=THREE.sRGBEncoding;
-layer(new THREE.SphereGeometry(45,32,24),skyTex,-4);
-const city=layer(ring(30),cityTex,-3),cityLights=layer(ring(29.9),lightsTex,-2);
-const streets=new THREE.Mesh(new THREE.CircleGeometry(30,48),new THREE.MeshBasicMaterial({toneMapped:false}));
-streets.rotation.x=-Math.PI/2;streets.position.set(CX,-14.5,CZ);viewG.add(streets);
-function paintView(dl,sunH,night){
-  const warm=clamp01(sunH*3),mix=(dusk,day,dark)=>'#'+new THREE.Color(dusk).lerp(new THREE.Color(day),warm).lerp(new THREE.Color(dark),1-dl).getHexString();
-  const gr=skyCtx.createLinearGradient(0,0,0,256),low=mix('#f2a877','#dbe9f5','#1c2542');
-  gr.addColorStop(0,mix('#5d6fa6','#6d9fdc','#070b16'));gr.addColorStop(.5,low);gr.addColorStop(1,low);
-  skyCtx.fillStyle=gr;skyCtx.fillRect(0,0,4,256);skyTex.needsUpdate=true;
-  const b=.14+.86*dl;city.material.color.setRGB(b,b*(.85+.15*warm),b*(.75+.25*warm));
-  streets.material.color.set('#6f7378').multiplyScalar(b);cityLights.material.opacity=night;
-}
+let outlook=null;try{if(window.Outlook){outlook=window.Outlook({cx:CX,cz:CZ,lite:LOWQ,aniso:ANISO});viewG.add(outlook.group);}}catch(e){console.warn('The view from the windows could not be drawn.',e);}
+
+/* daylight that comes in through the windows and bounces round the rooms (daylight.js) */
+// the space it fills: the rooms, their outer walls and the balcony, from floor to ceiling
+function reach(){const b=new THREE.Box3(),t=new THREE.Box3();root.updateMatrixWorld(true);root.traverse(o=>{if(o.isMesh&&(o.material===M.floor||o.material===M.tile)){t.setFromObject(o);if(t.max.y<.05)b.union(t);}});
+  return[[b.min.x-.25,0,b.min.z-.25],[b.max.x+.25,H,b.max.z+.1]];}
+// until the light volume is there (or where it cannot run) the rooms are lit evenly, by the hemisphere light and the reflections
+try{if(window.Daylight){const e=reach();daylight=window.Daylight(renderer,{min:e[0],max:e[1],lite:LOWQ});if(!daylight.ok)daylight=null;}}catch(e){console.warn('Daylight could not start.',e);daylight=null;}
+function lightBusy(){return !!(daylight&&daylight.busy);}
+function lightStep(){if(!daylight||!daylight.busy)return false;daylight.step(LOWQ?4:7);return true;}
+function lightFinish(){if(daylight&&daylight.busy)daylight.finish();}
+let relightWait=0;
+// walls, floor, ceiling and the big pieces as plain boxes: what the light volume bounces off
+function relight(){if(!daylight||!todReady)return;clearTimeout(relightWait);relightWait=setTimeout(relightNow,0);}
+const pale=(c,k)=>{const l=c[0]*.21+c[1]*.72+c[2]*.07;return c.map(v=>l+(v-l)*k);};
+function relightNow(){clearTimeout(relightWait);relightWait=0;if(!daylight)return;
+  // what light meets: the walls as they are listed, wall tiles, the ceiling, and everything else by its shape
+  const list=[],panes=[],put=(w,m)=>list.push({x0:w[0],z0:w[1],x1:w[2],z1:w[3],y0:w[4],y1:w[5],color:pale(M[m].color.toArray(),K.tintW)});
+  WALLS.forEach(w=>{if(!wallShown(w))return;if(w[6]==='glass')panes.push({x0:w[0],z0:w[1],x1:w[2],z1:w[3],y0:w[4],y1:w[5]});else put(w,w[6]);});
+  TRIM.forEach(t=>{if(t[6]==='bathTile')put(t,t[6]);});put([-.2,-.2,W+.2,D+.2,H,H+.1],'ceil');
+  if(hook.sides){hook.sides(()=>true);wallMask=-1;}
+  const things=window.Daylight.boxes(root,{max:220,skip:o=>o===wallG||o.userData.mirror||o.userData.proxy||o.userData.lamp||o.material===pieceKit.glow});things.forEach(b=>{b.color=pale(b.color,K.tint);});
+  daylight.setBoxes(list.concat(things),panes);lightLamps();invalidate();}
+// the light for daylight.js, in linear red, green and blue. L: the sun low over the horizon, N: night
+const K={exp:1.24,expN:.9,even:.3,evenN:.15,       // exposure, and how evenly lit the rooms are
+  sun:4.4,sunHi:[1,.95,.87],sunLo:[1,.52,.22],sunK:1.7,lowK:1.7,
+  zen:[2.7,3.3,4.1],hor:[3.8,4.1,4.5],gnd:[1.6,1.55,1.45],zenL:[1.7,1.7,2.2],horL:[5,2.7,1.4],gndL:[1.2,.75,.48],
+  zenN:[.012,.018,.04],horN:[.05,.045,.05],gndN:[.03,.025,.02],
+  lampN:.55,lampC:[1,.82,.58],dark:.5,lampD:[1,.92,.8],   // lamps at night; by day only in rooms without a window
+  ownC:[1,.7,.4],ownK:.75,cosy:.45,cosyNight:.12,                // lamps among the furniture, and what they leave of the ceiling light
+  tint:.4,tintW:.75,                               // how much of their colour furniture and walls pass on to what is near them
+  ao:.5,aoR:.35};
+let sunIn=0,expNow=1;
+function lightTod(el,day,night){
+  const low=1-clamp01(el*K.lowK),mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t),sky=(d,l,n)=>mix(mix(d,l,low),n,1-day);
+  sunIn=K.sun*sstep(el*5);expNow=K.exp+(K.expN-K.exp)*night;if(!daylight)return;
+  sun.color.fromArray(mix(K.sunLo,K.sunHi,clamp01(el*K.sunK)));daylight.even=K.even+(K.evenN-K.even)*night;
+  daylight.setSky(sky(K.zen,K.zenL,K.zenN),sky(K.hor,K.horL,K.horN),sky(K.gnd,K.gndL,K.gndN));daylight.setSun(sunDir.toArray(),sun.color.toArray().map(v=>v*sunIn));lightLamps();}
+// rooms without a window keep their light on by day, unless someone switched it off
+const DARK=FLAT.rooms.map(n=>/bath|hall/.test(n));
+function lightLamps(){if(!daylight)return;const n=lights.night,c=K.lampD.map((v,h)=>v+(K.lampC[h]-v)*n);
+  if(todReady)lampsNow();
+  daylight.setLamps(LAMPS.map((l,i)=>{const sw=lights.switched[i],k=sw===false?0:Math.max(K.lampN*(sw?.4+.6*n:n*(dim[i]||1)),DARK[i]?K.dark*(1-n):0);
+    return{x:l.position.x,y:l.position.y,z:l.position.z,color:c.map(v=>v*k),range:l.distance,decay:l.decay};})
+    .concat(ownLamps.map(l=>({x:l.x,y:l.y,z:l.z,color:K.ownC.map(v=>v*K.ownK*l.k*n),range:l.k<1?2.4:3.8,decay:1.7}))));}
 
 /* time of day */
-let tod=13;const todBase={hemi:.5};
-const C_NIGHT=new THREE.Color('#0a0f1c'),C_DUSK=new THREE.Color('#e8a77c'),C_SUNLO=new THREE.Color('#ff9a52'),C_SUNHI=new THREE.Color('#fff4e2');
-const C_HEMI_D=new THREE.Color('#ffffff'),C_HEMI_N=new THREE.Color('#8fa0d4'),C_GR_D=new THREE.Color('#8a8378'),C_GR_N=new THREE.Color('#1a1d2b');
-const C_FILL_D=new THREE.Color('#dfe8ff'),C_FILL_N=new THREE.Color('#6f86d0');
+let tod=10;const todBase={hemi:.5,sun:1,dl:1};
+const C_NIGHT=new THREE.Color('#0a0f1c'),C_DUSK=new THREE.Color('#e8b592'),C_DAY=new THREE.Color('#e4e2dc'),C_SUNLO=lin('#ff9a52'),C_SUNHI=lin('#fff1dc');
+const C_HEMI_D=lin('#ffffff'),C_HEMI_N=lin('#8fa0d4'),C_GR_D=lin('#b9ab97'),C_GR_N=lin('#2a2f45');
+const C_FILL_D=lin('#dfe8ff'),C_FILL_N=lin('#6f86d0');
 const tmpC=new THREE.Color(),sunDir=new THREE.Vector3();
-function phaseName(h){return tr(h<5.8?'Night':h<8?'Sunrise':h<11?'Morning':h<14?'Midday':h<17.5?'Afternoon':h<19?'Sunset':h<20.5?'Dusk':'Night');}
+function phaseName(h){return tr(h<5.8?'Night':h<8?'Sunrise':h<11?'Morning':h<14?'Midday':h<17.3?'Afternoon':h<19?'Sunset':h<20.5?'Dusk':'Night');}
 function fmtTime(h){const m=Math.round(h*60),hh=Math.floor(m/60)%24,mm=m%60;return (hh<10?'0':'')+hh+':'+(mm<10?'0':'')+mm;}
 function applyTod(){
-  shadowsChanged();
+  if(!todReady)return;shadowsChanged();
   const h=tod,RISE=6.5,SET=18.5;
   const el=(h>RISE&&h<SET)?Math.sin((h-RISE)/(SET-RISE)*Math.PI):0;          // 0..1 sun height
   const dl=sstep(Math.min((h-5.8)/1.4,(19.6-h)/1.4));                       // 0 night .. 1 full day
@@ -460,33 +414,33 @@ function applyTod(){
   sunDir.set(-Math.sin(az)*Math.cos(e),Math.sin(e),Math.cos(az)*Math.cos(e));
   sun.position.copy(sun.target.position).addScaledVector(sunDir,16);
   sun.color.copy(C_SUNLO).lerp(C_SUNHI,clamp01(el*2.5));
-  todBase.sun=(STYLES[current].sun+.1)*sstep(el*5);
+  todBase.sun=SUN*sstep(el*5);
   sun.visible=todBase.sun>.01;
-  fill.intensity=.15*dl+.3*(1-dl);fill.color.copy(C_FILL_N).lerp(C_FILL_D,dl);
-  todBase.hemi=.5*dl+.16*(1-dl);
+  fill.intensity=.3*dl+.3*(1-dl);fill.color.copy(C_FILL_N).lerp(C_FILL_D,dl);
+  todBase.hemi=HEMI*dl+.1*(1-dl);
   hemi.color.copy(C_HEMI_N).lerp(C_HEMI_D,dl);hemi.groundColor.copy(C_GR_N).lerp(C_GR_D,dl);
-  tmpC.copy(C_DUSK).lerp(new THREE.Color(STYLES[current].bg),clamp01(el*3));
+  tmpC.copy(C_DUSK).lerp(C_DAY,clamp01(el*3));
   scene.background=new THREE.Color().copy(C_NIGHT).lerp(tmpC,dl);
   const night=sstep((.7-dl)/.7);
-  lights.night=night;lightRooms();
-  todBase.dl=dl;if(realActive)envIntensity();
-  paintView(dl,el,night);
+  lights.night=night;lightRooms();pieceKit.setNight(night);
+  todBase.dl=dl;todBase.el=el;if(realActive)envIntensity();
+  lightTod(el,dl,night);if(outlook)outlook.paint(dl,el,night,h);
   M.lamp.emissiveIntensity=.9+1.4*night;
-  el$('todO').textContent=fmtTime(h)+' · '+phaseName(h);
-  el$('todR').style.setProperty('--p',((h-5)/18*100).toFixed(1)+'%');   // the track is orange up to the thumb
-  syncCeil();
+  syncCeil();emit('tod',h);
 }
-function setTod(h){tod=h;el$('todR').value=h;applyTod();}
-el$('todR').addEventListener('input',e=>{tod=parseFloat(e.target.value);applyTod();});
+function setTod(h){tod=Math.max(0,Math.min(24,+h||0));applyTod();}
+
 function syncCeil(){
   const p=camera.position;
   const inRoom=mode!=='orbit'&&p.y<H-.03&&p.x>-.1&&p.x<W+.1&&p.z>-.1&&p.z<D+.1;
   // the ceiling casts the sun's shadow, so the shadow map changes when it comes and goes
   if(ceilG.visible!==inRoom){ceilG.visible=viewG.visible=inRoom;shadowsChanged();gateMirrors(inRoom,true);}
   else if(inRoom)gateMirrors(true,false);
-  const direct=todBase.sun*(inRoom&&realActive?1.9:1);if(sun.intensity!==direct)sun.intensity=direct;
-  // the reflected room light adds to the hemisphere light, so turn the latter down
-  const hi=todBase.hemi*(realActive?.5:inRoom?1.7:1);if(hemi.intensity!==hi)hemi.intensity=hi;
+  // with the light volume on, it brings everything but the sun itself
+  const DL=!!(inRoom&&realActive&&daylight&&daylight.ok);if(daylight){daylight.k=DL?1:0;fill.intensity=DL?0:.15*todBase.dl+.3*(1-todBase.dl);LAMPS.forEach(l=>{l.intensity=DL?0:l.userData.k||0;});}
+  renderer.toneMappingExposure=DL?expNow:EXPO;
+  const direct=DL?sunIn:todBase.sun*(inRoom?1.6:1);if(sun.intensity!==direct)sun.intensity=direct;
+  const hi=todBase.hemi*(inRoom?.95:1);if(hemi.intensity!==hi)hemi.intensity=hi;
 }
 // each mirror draws the whole scene again, so draw only the ones you could see: near, facing you and not behind a wall.
 // Checked every sixth frame at the mirror's middle and four corners, so a mirror seen past a door edge still shows.
@@ -497,46 +451,158 @@ function gateMirrors(inRoom,now){
   const solid=wallG.children.filter(c=>c.material!==M.glass);
   mirrors.forEach(m=>{
     m.getWorldPosition(mPos);mNor.set(0,0,1).transformDirection(m.matrixWorld);mTo.subVectors(camera.position,mPos);
-    let see=mTo.length()<MIR_FAR&&mTo.dot(mNor)>0;
-    if(see){const hw=m.geometry.parameters.width*.45,hh=m.geometry.parameters.height*.45;see=false;
+    let see=shownInScene(m.parent)&&mTo.length()<MIR_FAR&&mTo.dot(mNor)>0;
+    if(see){const hw=m.userData.half[0],hh=m.userData.half[1],mx=m.userData.mid[0],my=m.userData.mid[1];see=false;
       for(const c of [[0,0],[-hw,-hh],[hw,-hh],[-hw,hh],[hw,hh]]){
-        mPos.set(c[0],c[1],0).applyMatrix4(m.matrixWorld);mTo.subVectors(mPos,camera.position);const d=mTo.length();
+        mPos.set(mx+c[0],my+c[1],0).applyMatrix4(m.matrixWorld);mTo.subVectors(mPos,camera.position);const d=mTo.length();
         mRay.set(camera.position,mTo.divideScalar(d));mRay.far=Math.max(0,d-.05);
         if(!mRay.intersectObjects(solid).length){see=true;break;}}}
     if(m.visible!==see){m.visible=see;invalidate();}});
 }
+
+/* ---------- camera ---------- */
+// the plan's camera: turns about a point t, at distance d. A narrow field of view (fov) from far away makes the plan flat
+const VIEWS=FLAT.views,FOV3=40,FOV2=7,tanH=f=>Math.tan(f*Math.PI/360);
+const cam={az:VIEWS.over.az,el:VIEWS.over.el,d:VIEWS.over.d,t:new THREE.Vector3().fromArray(VIEWS.over.t),fov:FOV3};
+let fitted=false,tween=null,plan='2d';   // plan: how the floor plan is drawn, '2d' or '3d'
+// how far away the whole flat fits into the picture, seen from that side
+let shell=null;   // the corners of the outer walls
+function corners(){if(shell)return shell;shell=[];const b=new THREE.Box3();root.updateMatrixWorld(true);wallG.traverse(o=>{if(!o.isMesh)return;b.setFromObject(o);
+    for(const x of [b.min.x,b.max.x])for(const y of [0,H])for(const z of [b.min.z,b.max.z])shell.push([x,y,z]);});
+  if(!shell.length){const q=FLAT.bounds||[-.2,-.2,W+.2,D+.2];for(const x of [q[0],q[2]])for(const y of [0,H])for(const z of [q[1],q[3]])shell.push([x,y,z]);}
+  return shell;}
+// how far away the camera stands, and what it looks at, to have the whole flat in the free part of the picture
+function fit3(az,el,fov){const v=new THREE.Vector3(),dir=new THREE.Vector3(Math.cos(el)*Math.sin(az),Math.sin(el),Math.cos(el)*Math.cos(az)),right=new THREE.Vector3(Math.cos(az),0,-Math.sin(az)),up=new THREE.Vector3().crossVectors(dir,right);
+  const P=corners(),h=Math.max(1,stage.clientHeight),top=PAD[0]/h,bot=PAD[1]/h,ty=tanH(fov)*Math.max(.4,1-top-bot)*.97,tx=tanH(fov)*camera.aspect*.95,t=new THREE.Vector3(W/2,0,D/2);let d=10;
+  for(let n=0;n<6;n++){let x0=9,x1=-9,y0=9,y1=-9;for(const p of P){v.set(p[0],p[1],p[2]).sub(t);const k=d-v.dot(dir),x=v.dot(right)/k,y=v.dot(up)/k;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
+    t.addScaledVector(right,(x0+x1)/2*d).addScaledVector(up,(y0+y1)/2*d);d*=Math.max((x1-x0)/2/tx,(y1-y0)/2/ty);}
+  t.addScaledVector(up,(top-bot)*d*tanH(fov));return{t:[t.x,t.y,t.z],d};}
+const PAD=[74,118];   // room kept free for the page's own bars, in px; studio.js sets it
+function planView(kind){const b=FLAT.bounds||[-.2,-.2,W+.2,D+.2],mid=[(b[0]+b[2])/2,0,(b[1]+b[3])/2];
+  // the plan stays clear of the bars above and below it
+  if(kind==='2d'){const h=Math.max(1,stage.clientHeight),top=PAD[0]/h,bot=PAD[1]/h,free=Math.max(.4,1-top-bot),d=H+Math.max((b[2]-b[0])/2/(tanH(FOV2)*camera.aspect*.95),(b[3]-b[1])/2/(tanH(FOV2)*free));mid[2]+=(bot-top)*d*tanH(FOV2);return{az:0,el:1.5702,fov:FOV2,t:mid,d};}
+  const a=VIEWS.over,f=fit3(a.az,a.el,FOV3);return{az:a.az,el:a.el,fov:FOV3,t:f.t,d:f.d};}
+function tweenTo(a,ms){tween={t0:performance.now(),ms:calm?1:ms||700,from:{az:cam.az,el:cam.el,d:cam.d,fov:cam.fov,t:cam.t.clone()},to:a};
+  // take the short way round
+  let da=a.az-cam.az;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;tween.daz=da;}
+function tweenStep(now){let u=Math.min(1,(now-tween.t0)/tween.ms);u=u*u*(3-2*u);const f=tween.from,a=tween.to;
+  cam.az=f.az+tween.daz*u;cam.el=f.el+(a.el-f.el)*u;
+  // the size of the picture changes evenly, whatever the field of view does
+  const s0=f.d*tanH(f.fov),s1=a.d*tanH(a.fov);cam.fov=f.fov+(a.fov-f.fov)*u;cam.d=(s0+(s1-s0)*u)/tanH(cam.fov);
+  cam.t.set(f.t.x+(a.t[0]-f.t.x)*u,f.t.y+(a.t[1]-f.t.y)*u,f.t.z+(a.t[2]-f.t.z)*u);if(u>=1)tween=null;}
+function lens(fov,near,far){if(camera.fov!==fov||camera.near!==near||camera.far!==far){camera.fov=fov;camera.near=near;camera.far=far;camera.updateProjectionMatrix();}}
+function place(){
+  const ce=Math.cos(cam.el);
+  camera.position.set(cam.t.x+cam.d*ce*Math.sin(cam.az),cam.t.y+cam.d*Math.sin(cam.el),cam.t.z+cam.d*ce*Math.cos(cam.az));
+  camera.lookAt(cam.t);lens(cam.fov,Math.max(.1,cam.d-18),cam.d+30);
+}
+// how near and how far the wheel may go: the same picture sizes under any field of view
+const dLim=d=>Math.max(2.5*tanH(FOV3)/tanH(cam.fov),Math.min(30*tanH(FOV3)/tanH(cam.fov),d));
+let zoomF=1,zoomT=1;   // the lens inside: 1 is the usual one, smaller is closer
+const eyeFov=()=>(camera.aspect<.8?80:camera.aspect<1.1?74:68)*zoomF;
+function zoom(k){if(mode==='orbit'){tween=null;fitted=false;cam.d=dLim(cam.d*k);}else zoomT=Math.max(.42,Math.min(1.12,zoomT*k));invalidate();}
+
+const ptrs=new Map();let lastPinch=0,lastMid=null,press=null;   // press: the pointer that may still turn out to be a click
+// design.js takes part in these: grab(e) says whether a press takes hold of a piece, then drag(e) and drop(cancelled);
+// click(e) and tap(hit,e) say whether they used the click; hover(e)
+const hook={};
+function pan(dx,dy){const k=cam.d*tanH(cam.fov)*2/Math.max(1,stage.clientHeight),r=new THREE.Vector3(Math.cos(cam.az),0,-Math.sin(cam.az)),f=new THREE.Vector3(Math.sin(cam.az),0,Math.cos(cam.az)),up=1/Math.max(.35,Math.sin(cam.el));
+  cam.t.addScaledVector(r,-dx*k).addScaledVector(f,-dy*k*up);cam.t.x=Math.max(-2,Math.min(W+2,cam.t.x));cam.t.z=Math.max(-2,Math.min(D+3.25,cam.t.z));}
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+canvas.addEventListener('pointerdown',e=>{
+  if(document.activeElement&&document.activeElement!==document.body&&document.activeElement.blur)document.activeElement.blur();   // so the keys walk again
+  try{canvas.setPointerCapture(e.pointerId);}catch(err){}
+  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY,b:e.button,s:e.shiftKey});tween=null;lastPinch=0;lastMid=null;
+  if(ptrs.size===1)press={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now(),far:false,held:e.button===0&&mode!=='fly'&&!!hook.grab&&hook.grab(e)};
+  else{if(press&&press.held&&press.far)hook.drop(true);press=null;}
+});
+canvas.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(!p){if(e.pointerType==='mouse'){pointer.x=e.clientX;pointer.y=e.clientY;pointer.on=true;if(hook.hover)hook.hover(e);}return;}
+  // a press that has hardly moved may still be a click
+  if(press&&!press.far){if(Math.hypot(e.clientX-press.x,e.clientY-press.y)<(e.pointerType==='mouse'?4:9))return;press.far=true;if(!press.held)stopAuto();}
+  if(press&&press.held){hook.drag(e);invalidate();return;}
+  invalidate();const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+  if(ptrs.size===2){const a=[...ptrs.values()],dist=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),mid={x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2};
+    if(lastPinch){zoom(lastPinch/Math.max(1,dist));if(mode==='orbit')pan(mid.x-lastMid.x,mid.y-lastMid.y);}lastPinch=dist;lastMid=mid;return;}
+  if(mode==='walk'){const k=.0045*Math.min(1,zoomF);walk.yaw+=dx*k;walk.pit=Math.max(-1.2,Math.min(1.2,walk.pit+dy*k*.8));turnTo=null;return;}
+  if(mode==='tour'&&tourPaused){glance[0]+=dx*.0045;glance[1]+=dy*.0036;return;}
+  if(mode!=='orbit')return;fitted=false;
+  if(p.b===2||p.s||plan==='2d')pan(dx,dy);else{cam.az-=dx*.006;cam.el=Math.max(.08,Math.min(1.555,cam.el+dy*.005));}});
+['pointerup','pointercancel'].forEach(n=>canvas.addEventListener(n,e=>{
+  if(!ptrs.delete(e.pointerId))return;lastPinch=0;const p=press;if(!p||p.id!==e.pointerId)return;press=null;
+  if(p.held&&p.far)hook.drop(n==='pointercancel');
+  else if(!p.far&&n==='pointerup'&&e.button===0&&performance.now()-p.t<700)clicked(e);}));
+canvas.addEventListener('pointerleave',()=>{pointer.on=false;if(hook.hover)hook.hover(null);});
+canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(Math.max(-60,Math.min(60,e.deltaY))*(mode==='orbit'?.0016:.0012)));},{passive:false});
+const pointer={x:0,y:0,on:false};
+// the ray under a point of the page
+const pRay=new THREE.Raycaster();pRay.layers.enableAll();   // see the pieces even when merged for drawing
+function rayAt(e){const r=canvas.getBoundingClientRect();camera.updateMatrixWorld();pRay.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},camera);pRay.far=mode==='orbit'?1e4:30;return pRay;}
+// what is there: {point, item: the piece's id, floor}
+function pick(e){const hits=rayAt(e).intersectObject(root,true);
+  for(const h of hits){const o=h.object;if(!o.material||o.material===M.glass||!shownInScene(o))continue;
+    // from above, the walls that are cut away do not count either
+    let item=null;for(let p=o;p&&p!==root;p=p.parent)if(p.userData.item){item=p.userData.item;break;}
+    if(o.userData.mirror&&!item)continue;
+    return{point:h.point,item,object:o,floor:!item&&h.point.y<.03};}
+  return null;}
+// where the ray meets a level plane
+function onPlane(e,y){const r=rayAt(e).ray;if(Math.abs(r.direction.y)<1e-6)return null;const t=((y||0)-r.origin.y)/r.direction.y;return t>0?r.at(t,new THREE.Vector3()):null;}
+// a place in the flat on the page, in pixels from the stage's corner; z>1 is behind you
+const vP=new THREE.Vector3();
+function project(x,y,z){vP.set(x,y,z).project(camera);return{x:(vP.x+1)/2*stage.clientWidth,y:(1-vP.y)/2*stage.clientHeight,z:vP.z};}
+function clicked(e){
+  if(hook.click&&hook.click(e))return;
+  if(mode!=='walk'&&mode!=='orbit')return;
+  if(mode==='walk'){const t=thingOn(rayAt(e).ray);if(t){useThing(t);return;}}
+  const h=pick(e);if(!h)return;
+  if(h.item&&hook.tap&&hook.tap(h,e))return;
+  if(mode==='walk'&&(h.floor||h.walk)){walkTo(h.point.x,h.point.z);mark(h.point.x,h.point.z);}}
+// a ring on the floor where you are going
+const markM=new THREE.Mesh(new THREE.RingGeometry(.11,.15,40),new THREE.MeshBasicMaterial({color:'#ffffff',transparent:true,opacity:0,depthWrite:false,toneMapped:false}));
+markM.rotation.x=-Math.PI/2;markM.position.y=.016;markM.renderOrder=3;markM.visible=false;scene.add(markM);let markT=0;
+function mark(x,z){markM.position.x=x;markM.position.z=z;markT=1;markM.visible=true;}
 
 /* camera poses and flights */
 
 function curPose(){const d=new THREE.Vector3();camera.getWorldDirection(d);return{x:camera.position.x,y:camera.position.y,z:camera.position.z,yaw:Math.atan2(d.x,d.z),pit:Math.asin(Math.max(-1,Math.min(1,d.y))),fov:camera.fov};}
 function applyPose(p){
   camera.position.set(p.x,p.y,p.z);const cp=Math.cos(p.pit);
-  camera.lookAt(p.x+Math.sin(p.yaw)*cp,p.y+Math.sin(p.pit),p.z+Math.cos(p.yaw)*cp);
-  if(camera.fov!==p.fov){camera.fov=p.fov;camera.updateProjectionMatrix();}
+  camera.lookAt(p.x+Math.sin(p.yaw)*cp,p.y+Math.sin(p.pit),p.z+Math.cos(p.yaw)*cp);lens(p.fov,p.near||.1,p.far||100);
 }
-function orbitPose(a){const ce=Math.cos(a.el);const px=a.t[0]+a.d*ce*Math.sin(a.az),py=a.t[1]+a.d*Math.sin(a.el),pz=a.t[2]+a.d*ce*Math.cos(a.az);
-  const dx=a.t[0]-px,dy=a.t[1]-py,dz=a.t[2]-pz;return{x:px,y:py,z:pz,yaw:Math.atan2(dx,dz),pit:Math.atan2(dy,Math.hypot(dx,dz)),fov:40};}
-let fly=null,lastNow=0,inside=false,savedFull=false,savedLab=true;
+function orbitPose(a){const ce=Math.cos(a.el),px=a.t[0]+a.d*ce*Math.sin(a.az),py=a.t[1]+a.d*Math.sin(a.el),pz=a.t[2]+a.d*ce*Math.cos(a.az);
+  const dx=a.t[0]-px,dy=a.t[1]-py,dz=a.t[2]-pz;return{x:px,y:py,z:pz,yaw:Math.hypot(dx,dz)<1e-3*a.d?a.az+Math.PI:Math.atan2(dx,dz),pit:Math.max(-1.5702,Math.atan2(dy,Math.hypot(dx,dz))),fov:a.fov};}
+let fly=null,lastNow=0,inside=false;
 // dur is in seconds; with reduced motion the camera cuts straight to the end
-function flyTo(to,dur,done){fly={from:curPose(),to:to,t0:performance.now(),dur:calm?1:Math.max(1,dur*1000),done:done};mode='fly';}
-function prepInside(){if(inside)return;inside=true;savedFull=fullWalls;savedLab=labelG.visible;fullWalls=true;labelG.visible=false;buildWalls();bW.setAttribute('aria-pressed',true);bL.setAttribute('aria-pressed',false);setReal();}
-function restoreOutside(){if(!inside)return;inside=false;fullWalls=savedFull;labelG.visible=savedLab;buildWalls();bW.setAttribute('aria-pressed',fullWalls);bL.setAttribute('aria-pressed',labelG.visible);camera.fov=40;camera.updateProjectionMatrix();setReal();}
+function flyTo(to,dur,done){const from=curPose();
+  // out of the flat plan: step in close with an ordinary lens, which shows the same picture, and fly from there
+  if(from.fov<20){const k=cam.d*(1-tanH(from.fov)/tanH(FOV3)),c=Math.cos(from.pit);from.x+=Math.sin(from.yaw)*c*k;from.y+=Math.sin(from.pit)*k;from.z+=Math.cos(from.yaw)*c*k;from.fov=FOV3;}
+  fly={from,to,t0:performance.now(),dur:calm?1:Math.max(1,dur*1000),done};mode='fly';tween=null;}
+function prepInside(){if(inside)return;inside=true;setReal();}
+function restoreOutside(){if(!inside)return;inside=false;setReal();}
 
-/* walking */
-const walk=Object.assign({},FLAT.start);const kd={w:0,a:0,s:0,d:0,l:0,r:0,run:0};const joy={x:0,y:0};
-let colliders=[],colT=0;
+/* ---------- walking ---------- */
+const START=(PLACES.find(p=>p.key===FLAT.home)||PLACES[0]).cam;
+const walk={x:START.x,z:START.z,yaw:START.yaw,pit:START.pit};const kd={w:0,a:0,s:0,d:0,l:0,r:0,run:0};const joy={x:0,y:0};
+let colliders=[],colT=0,pieceBoxes=[];   // pieceBoxes: the pieces' footprints, which may stand at any angle (design.js fills them in)
 // outer walls are hidden only to show the rooms from outside, so they still count
 function isVis(o){for(;o;o=o.parent)if(!o.visible&&o.parent!==wallG)return false;return true;}
 function buildColliders(){
-  colliders=[];const b=new THREE.Box3();scene.updateMatrixWorld();
-  scene.traverse(o=>{if(!o.isMesh||o.userData.proxy||o.userData.mirror)return;for(let p=o;p;p=p.parent)if(p===ceilG)return;if(!isVis(o))return;
-    // anything you could bump into between ankle and chest height; rugs, skirting and wall cupboards stay out
-    b.setFromObject(o);if(b.max.y<.1||b.min.y>1.3)return;if(b.max.x-b.min.x>W+.5||b.max.z-b.min.z>D+.75)return;
-    // the sixth value marks a full-height wall piece, which unstick() will not move you through
-    colliders.push([b.min.x,b.max.x,b.min.z,b.max.z,b.min.y,o.parent===wallG&&b.max.y-b.min.y>1.5?1:0]);});
+  colliders=[];colDirty=false;const b=new THREE.Box3();scene.updateMatrixWorld();
+  (function look(o){if(!o.visible&&o.parent!==wallG)return;if(o.userData.boxed)return;   // a piece from pieces/ counts as its footprint
+    if(o.isMesh&&!o.userData.proxy&&!o.userData.mirror){
+      // anything you could bump into between ankle and chest height; rugs, skirting and wall cupboards stay out
+      b.setFromObject(o);
+      if(b.max.y>=.1&&b.min.y<=1.3&&b.max.x-b.min.x<=W+.5&&b.max.z-b.min.z<=D+.75)
+        // the sixth value marks a full-height wall piece, which unstick() will not move you through; the seventh is its top
+        colliders.push([b.min.x,b.max.x,b.min.z,b.max.z,b.min.y,o.parent===wallG&&b.max.y-b.min.y>1.5?1:0,b.max.y]);}
+    o.children.forEach(look);})(root);
+  pieceBoxes=hook.boxes?hook.boxes():[];
   if(realActive)buildAO();
 }
-function blocked(x,z){const r=.2;if(x<.25||x>W-.25||z<.25||z>D-.25)return true;for(let i=0;i<colliders.length;i++){const c=colliders[i];if(x>c[0]-r&&x<c[1]+r&&z>c[2]-r&&z<c[3]+r)return true;}return false;}
+// is (x,z), with r of room round it, inside a piece?
+function inPiece(x,z,r,tall){for(const p of pieceBoxes){if(tall&&p.h<tall)continue;const dx=x-p.x,dz=z-p.z,lx=dx*p.c-dz*p.s,lz=dx*p.s+dz*p.c;
+  for(const q of p.rects)if(lx>q[0]-r&&lx<q[2]+r&&lz>q[1]-r&&lz<q[3]+r)return true;}return false;}
+function blocked(x,z){const r=.2;if(x<.25||x>W-.25||z<.25||z>D-.25)return true;for(let i=0;i<colliders.length;i++){const c=colliders[i];if(x>c[0]-r&&x<c[1]+r&&z>c[2]-r&&z<c[3]+r)return true;}return inPiece(x,z,r);}
 // does the straight line from (x0,z0) to (x1,z1) cross a full-height wall? (slab test on each wall's footprint)
 function crossesWall(x0,z0,x1,z1){const dx=x1-x0,dz=z1-z0;
   for(let i=0;i<colliders.length;i++){const c=colliders[i];if(!c[5])continue;let t0=0,t1=1;
@@ -552,30 +618,91 @@ function unstick(){if(!blocked(walk.x,walk.z))return;let fx=null,fz=0;
     if(!crossesWall(walk.x,walk.z,x,z)){walk.x=x;walk.z=z;return;}
     if(fx===null&&r<=2.5){fx=x;fz=z;}}
   if(fx!==null){walk.x=fx;walk.z=fz;}}
+
+/* tap the floor to walk there: the shortest way over a 10 cm grid, then pulled straight where nothing is in between */
+const CELL=.1,GX=Math.ceil(W/CELL),GZ=Math.ceil(D/CELL);
+function clearLine(x0,z0,x1,z1){const n=Math.ceil(Math.hypot(x1-x0,z1-z0)/.05);for(let i=1;i<=n;i++)if(blocked(x0+(x1-x0)*i/n,z0+(z1-z0)*i/n))return false;return true;}
+function route(x,z){const n=GX*GZ,cost=new Int32Array(n).fill(1e9),from=new Int32Array(n).fill(-1),free=new Uint8Array(n),cx=i=>(i%GX+.5)*CELL,cz=i=>(Math.floor(i/GX)+.5)*CELL;
+  let s=-1,sd=1e9;for(let i=0;i<n;i++){free[i]=blocked(cx(i),cz(i))?0:1;if(free[i]){const d=Math.hypot(cx(i)-walk.x,cz(i)-walk.z);if(d<sd){sd=d;s=i;}}}
+  if(s<0)return null;
+  const Q=[[s]];cost[s]=0;
+  for(let c=0;c<Q.length;c++){const q=Q[c];if(!q)continue;for(let k=0;k<q.length;k++){const i=q[k];if(cost[i]!==c)continue;const ix=i%GX,iz=(i-ix)/GX;
+    for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){if(!a&&!b)continue;const jx=ix+a,jz=iz+b;if(jx<0||jz<0||jx>=GX||jz>=GZ)continue;const j=jz*GX+jx;if(!free[j])continue;
+      if(a&&b&&(!free[iz*GX+jx]||!free[jz*GX+ix]))continue;const nc=c+(a&&b?14:10);if(nc<cost[j]){cost[j]=nc;from[j]=i;(Q[nc]||(Q[nc]=[])).push(j);}}}}
+  let t=-1,td=1e9;for(let i=0;i<n;i++)if(cost[i]<1e9){const d=Math.hypot(cx(i)-x,cz(i)-z);if(d<td){td=d;t=i;}}
+  const pts=[];for(let i=t;i>=0;i=from[i])pts.unshift([cx(i),cz(i)]);
+  if(!blocked(x,z)&&td<.12)pts[pts.length-1]=[x,z];
+  const out=[];let at=[walk.x,walk.z],i=0;while(i<pts.length){let j=pts.length-1;while(j>i&&!clearLine(at[0],at[1],pts[j][0],pts[j][1]))j--;out.push(pts[j]);at=pts[j];i=j+1;}
+  return{pts:out,off:td};}
+let auto=null,turnTo=null;   // auto: the way being walked by itself; turnTo: a direction being turned to
+function stopAuto(){auto=null;}
+// walk to a place; look: the way to face there; then: what to do on arrival
+// gives back false when there is nowhere to walk: no way there, or already as near as one can get
+function walkTo(x,z,look,then){if(uiMode!=='walk')return false;if(seat.thing)stand();if(colDirty)buildColliders();const r=route(x,z);if(!r||!r.pts.length)return false;
+  let len=0,p=[walk.x,walk.z];r.pts.forEach(q=>{len+=Math.hypot(q[0]-p[0],q[1]-p[1]);p=q;});
+  // a short step is taken without turning round
+  auto={pts:r.pts,i:0,look:look||null,then:then||null,turn:len>1.1||!!look,slow:0};turnTo=null;invalidate();return true;}
+const wrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a;};
+function turnBy(target,dt,rate){const d=wrap(target-walk.yaw);walk.yaw+=Math.sign(d)*Math.min(Math.abs(d),rate*dt*Math.min(1,Math.abs(d)*2.2+.08));return Math.abs(d);}
+
+/* third person: a figure walks and the camera follows behind it, never through a wall */
+let third=false,thirdK=0,boom=2.4,person=null,bodyYaw=START.yaw,backTo=false;
+// she is made the first time she is needed, or in a quiet moment after the start
+let noPerson=!window.Person;
+function makePerson(){if(person||noPerson)return;noPerson=true;try{person=window.Person(pieceKit);person.group.visible=false;if(LOWQ)person.group.traverse(o=>{o.castShadow=false;});scene.add(person.group);person.group.traverse(o=>{if(o.isMesh&&o.material)[].concat(o.material).forEach(m=>{if(m.isMeshStandardMaterial){if(daylight)daylight.patch(m);m.envMapIntensity=envK();}});});}catch(e){console.warn('The figure could not be drawn.',e);person=null;}}
+function clearBack(o,dx,dy,dz,far){const h=rayWalls(o.x,o.y,o.z,dx,dy,dz,far);let d=h?h.t:far;
+  if(dy>0)d=Math.min(d,(H-.12-o.y)/dy);else if(dy<0)d=Math.min(d,(o.y-.2)/-dy);
+  // tall furniture counts too
+  for(let t=.25;t<d;t+=.08){const x=o.x+dx*t,z=o.z+dz*t,y=o.y+dy*t;if(y<2.1&&(inPiece(x,z,.05,1.5)||colliders.some(c=>c[6]>1.6&&!c[5]&&x>c[0]-.05&&x<c[1]+.05&&z>c[2]-.05&&z<c[3]+.05))){d=t;break;}}
+  return Math.max(.05,d-.14);}
+function camPose(dt){const e=eyePose();e.fov=eyeFov();if(thirdK===0)return e;
+  const k=sstep(thirdK),pit=Math.max(-1.1,Math.min(.75,walk.pit-.16)),cp=Math.cos(pit),dx=-Math.sin(walk.yaw)*cp,dy=-Math.sin(pit),dz=-Math.cos(walk.yaw)*cp;
+  const o={x:e.x,y:1.5,z:e.z},want=Math.min(2.5*Math.max(.6,zoomF)*k,clearBack(o,dx,dy,dz,2.6));
+  boom=want<boom?want:Math.min(want,boom+dt*2.2);   // quick to come in, slow to go out
+  return{x:o.x+dx*boom,y:e.y+(o.y-e.y)*k+dy*boom,z:o.z+dz*boom,yaw:walk.yaw,pit:walk.pit+(pit-walk.pit)*k,fov:e.fov+(58-e.fov)*k*.6};}
+let settle=0;   // how long her pose still moves after a stop
+function showPerson(speed,dt){const seen=(uiMode==='walk'&&mode==='walk'&&thirdK>.3&&boom>.55&&!seat.thing)||(mode==='orbit'&&uiMode==='orbit');if(seen||third)makePerson();if(!person)return;const g=person.group,was=g.visible;
+  g.visible=seen;
+  if(g.visible){const mv=g.position.x!==walk.x||g.position.z!==walk.z||g.rotation.y!==bodyYaw;g.position.set(walk.x,0,walk.z);const t=wrap(bodyYaw-g.rotation.y);g.rotation.y=bodyYaw;
+    person.update(dt,{speed,turn:dt?t/dt:0});settle=mv||speed>0?.7:Math.max(0,settle-dt);if(mv||settle>0){if(!LOWQ)shadowsDirty=true;invalidate();}}
+  if(was!==g.visible){if(!LOWQ)shadowsDirty=true;invalidate();}}
+
+let lastPlace=null;
 function walkStep(dt){
-  colT+=dt;if(colT>1){colT=0;buildColliders();}
+  colT+=dt;if(colT>.6&&colDirty){colT=0;buildColliders();}
   if(!seat.thing&&seat.k===0)unstick();
   walk.yaw+=(kd.l-kd.r)*1.8*dt;
   let f=kd.w-kd.s-joy.y,s=kd.d-kd.a+joy.x;const m=Math.hypot(f,s);if(m>1){f/=m;s/=m;}
-  const v=(kd.run?2.6:1.5)*dt,sy=Math.sin(walk.yaw),cy=Math.cos(walk.yaw);
-  const dx=(sy*f-cy*s)*v,dz=(cy*f+sy*s)*v;
+  const v=(kd.run?2.9:1.6)*dt,sy=Math.sin(walk.yaw),cy=Math.cos(walk.yaw);
+  let dx=(sy*f-cy*s)*v,dz=(cy*f+sy*s)*v;
+  if((f||s||kd.l||kd.r)){auto=null;turnTo=null;}
   if((f||s)&&seat.thing)stand();
   const px=walk.x,pz=walk.z;
   if(!seat.thing&&seat.k===0){
+    if(auto){const t=auto.pts[auto.i],ax=t[0]-walk.x,az=t[1]-walk.z,l=Math.hypot(ax,az),go=Math.min(l,(calm?6:1.9)*dt*(auto.turn&&!third?Math.max(.25,1-Math.abs(wrap(Math.atan2(ax,az)-walk.yaw))*.45):1));
+      // the last centimetres of a stretch are taken whole, so a narrow gap is entered exactly in its middle
+      if(l>.001){const k=l-go<.02?1:go/l;dx=ax*k;dz=az*k;if(auto.turn&&l>.12)turnBy(Math.atan2(ax,az),dt,third?2.4:3.4);}
+      if(blocked(walk.x+dx,walk.z+dz)&&++auto.slow>20)auto=null;   // a door closed on the way
+      if(auto&&l-go<.02&&++auto.i>=auto.pts.length){const a=auto;auto=null;if(a.look)turnTo={yaw:a.look.yaw,pit:a.look.pit==null?walk.pit:a.look.pit};if(a.then)a.then();}}
     if(dx&&!blocked(walk.x+dx,walk.z))walk.x+=dx;
     if(dz&&!blocked(walk.x,walk.z+dz))walk.z+=dz;
   }
-  playStep(dt,Math.hypot(walk.x-px,walk.z-pz));
-  applyPose(eyePose());
-  drawMini(walk.x,walk.z,walk.yaw);
+  if(turnTo){const l=turnBy(turnTo.yaw,dt,3.2),dp=turnTo.pit-walk.pit;walk.pit+=Math.sign(dp)*Math.min(Math.abs(dp),dt);if(l<.004&&Math.abs(dp)<.004)turnTo=null;}
+  const moved=Math.hypot(walk.x-px,walk.z-pz);
+  if(moved>.0005){const t=Math.atan2(walk.x-px,walk.z-pz),d=wrap(t-bodyYaw);bodyYaw=wrap(bodyYaw+Math.sign(d)*Math.min(Math.abs(d),9*dt));}
+  else if(!third)bodyYaw=walk.yaw;
+  thirdK=clamp01(thirdK+(third?dt:-dt)/(calm?.001:.45));
+  playStep(dt,moved);
+  if(Math.abs(zoomT-zoomF)>.001)zoomF+=(zoomT-zoomF)*Math.min(1,dt*10);else zoomF=zoomT;
+  applyPose(camPose(dt));showPerson(dt?moved/dt:0,dt);
 }
 const KM={KeyW:'w',ArrowUp:'w',KeyS:'s',ArrowDown:'s',KeyA:'a',KeyD:'d',ArrowLeft:'l',ArrowRight:'r'};
+const typing=e=>e.target&&/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
 window.addEventListener('keydown',e=>{
-  if(e.code==='Escape'&&uiMode!=='orbit'){if(document.pointerLockElement===canvas)document.exitPointerLock();else enterOrbit();return;}
-  if(mode!=='walk')return;
+  if(mode!=='walk'||typing(e)||e.ctrlKey||e.metaKey||e.altKey||e.defaultPrevented||document.querySelector('dialog[open],#compare:not([hidden])'))return;
   if(e.code==='KeyE'){if(!e.repeat)use();e.preventDefault();return;}
   const k=KM[e.code];if(!k)return;
-  if(e.target&&e.target.tagName==='INPUT'&&e.code.indexOf('Arrow')===0)return;
+  if(e.code.indexOf('Arrow')===0&&e.target!==document.body)return;   // arrows inside a menu or a grid move there
   kd[k]=1;kd.run=e.shiftKey?1:0;e.preventDefault();});
 window.addEventListener('keyup',e=>{const k=KM[e.code];if(k)kd[k]=0;kd.run=e.shiftKey?1:0;});
 window.addEventListener('blur',()=>{for(const k in kd)kd[k]=0;joy.x=joy.y=0;});
@@ -586,33 +713,13 @@ window.addEventListener('blur',()=>{for(const k in kd)kd[k]=0;joy.x=joy.y=0;});
   j.addEventListener('pointermove',e=>{if(e.pointerId===id)set(e);});
   ['pointerup','pointercancel'].forEach(n=>j.addEventListener(n,e=>{if(e.pointerId!==id)return;id=null;joy.x=joy.y=0;knob.style.transform='';}));})();
 
-/* mini plan */
-const mini=el$('mini'),mg=mini.getContext('2d');
-const MINI=Math.min(18,140/Math.max(W,D));   // pixels per metre
-mini.width=Math.ceil(W*MINI+16);mini.height=Math.ceil(D*MINI+16);
-mini.style.width=mini.width+'px';mini.style.height=mini.height+'px';
-document.documentElement.style.setProperty('--mini-h',mini.height+'px');   // a touch screen's use button sits above it
-function drawMini(px,pz,yaw){
-  const S=MINI,ox=8,oz=8;mg.clearRect(0,0,mini.width,mini.height);
-  mg.fillStyle='rgba(15,26,43,.84)';mg.fillRect(0,0,mini.width,mini.height);
-  mg.fillStyle='#2b3f5e';mg.fillRect(ox,oz,W*S,D*S);
-  WALLS.forEach(w=>{if(!wallShown(w))return;
-    const glass=w[6]==='glass',door=w[6]==='woodDark';if(!glass&&!door&&!(w[4]<.5&&w[5]>=H-.01))return;
-    mg.fillStyle=glass?'#7fb4d8':door?'#c9a67a':'#e9eef6';
-    const x=ox+Math.min(w[0],w[2])*S,z=oz+Math.min(w[1],w[3])*S,ww=Math.max(2,Math.abs(w[2]-w[0])*S),hh=Math.max(2,Math.abs(w[3]-w[1])*S);mg.fillRect(x,z,ww,hh);});
-  const cx=ox+px*S,cz=oz+pz*S,sy=Math.sin(yaw),cy=Math.cos(yaw);
-  mg.fillStyle='rgba(243,154,31,.35)';mg.beginPath();mg.moveTo(cx,cz);
-  mg.lineTo(cx+(sy*Math.cos(.6)-cy*Math.sin(.6))*30,cz+(cy*Math.cos(.6)+sy*Math.sin(.6))*30);
-  mg.lineTo(cx+(sy*Math.cos(.6)+cy*Math.sin(.6))*30,cz+(cy*Math.cos(.6)-sy*Math.sin(.6))*30);mg.closePath();mg.fill();
-  mg.fillStyle='#f39a1f';mg.beginPath();mg.arc(cx,cz,4,0,Math.PI*2);mg.fill();
-}
-
-/* guided tour: the path of the walkthrough film, with a pause in every room */
-const TK=FLAT.tour.keys.map(k=>{const dx=k[4]-k[1],dy=k[5]-k[2],dz=k[6]-k[3];return{t:k[0],v:[k[1],k[2],k[3],Math.atan2(dx,dz),Math.atan2(dy,Math.hypot(dx,dz))]};});
+/* ---------- guided tour: the path of the walkthrough film, with a pause in every room ---------- */
+const PATHS=[0,3].map(o=>{const TK=FLAT.tour.keys.map(k=>{const a=k.length>7?o:0,dx=k[4+a]-k[1],dy=k[5+a]-k[2],dz=k[6+a]-k[3];return{t:k[0],v:[k[1],k[2],k[3],Math.atan2(dx,dz),Math.atan2(dy,Math.hypot(dx,dz))]};});
 for(let i=1;i<TK.length;i++){let d=TK[i].v[3]-TK[i-1].v[3];while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;TK[i].v[3]=TK[i-1].v[3]+d;}
-TK.forEach((k,i)=>{const a=TK[Math.max(0,i-1)],b=TK[Math.min(TK.length-1,i+1)],dt=b.t-a.t||1;k.m=k.v.map((_,j)=>(b.v[j]-a.v[j])/dt);});
-const T_END=TK[TK.length-1].t;
-function tourPose(f){f=Math.max(0,Math.min(T_END,f));let i=0;while(i<TK.length-2&&f>=TK[i+1].t)i++;
+TK.forEach((k,i)=>{const a=TK[Math.max(0,i-1)],b=TK[Math.min(TK.length-1,i+1)],dt=b.t-a.t||1;k.m=k.v.map((_,j)=>(b.v[j]-a.v[j])/dt);});return TK;});
+const T_END=PATHS[0][PATHS[0].length-1].t;
+// an upright screen sees little to the sides, so a key can carry a second point to look at for it
+function tourPose(f){const TK=PATHS[stage.clientWidth<stage.clientHeight*.8?1:0];f=Math.max(0,Math.min(T_END,f));let i=0;while(i<TK.length-2&&f>=TK[i+1].t)i++;
   const a=TK[i],b=TK[i+1],h=b.t-a.t,u=(f-a.t)/h,u2=u*u,u3=u2*u,h00=2*u3-3*u2+1,h10=u3-2*u2+u,h01=-2*u3+3*u2,h11=u3-u2;
   const o=a.v.map((_,j)=>h00*a.v[j]+h10*h*a.m[j]+h01*b.v[j]+h11*h*b.m[j]);return{x:o[0],y:o[1],z:o[2],yaw:o[3],pit:o[4],fov:72};}
 const DW=FLAT.tour.pauses,CR=.04;
@@ -627,19 +734,19 @@ CHAP.forEach((c,i)=>{const li=document.createElement('li'),b=document.createElem
   li.appendChild(b);chipsEl.appendChild(li);});
 const steps=[...chipsEl.querySelectorAll('button')];
 let tourR=0,tourPaused=false,curCh=-1,chP=-1;
+const glance=[0,0];   // where you have turned your head while it is paused; it comes back by itself
 function pauseUI(){bPause.lastChild.textContent=tr(tourPaused?'Play':'Pause');bPause.classList.toggle('paused',tourPaused);}
-// the room the tour is in is marked in the panel's list too; the tour's chapters are named as the list names its rooms
-function markRoom(name){aside.querySelectorAll('.rooms li').forEach(li=>{const on=name!=null&&li.dataset.room===name;li.classList.toggle('now',on);
-  if(on)li.setAttribute('aria-current','true');else li.removeAttribute('aria-current');});}
-function setChapter(i){if(i===curCh)return;curCh=i;chP=-1;const c=CHAP[i];capName.textContent=c.name;capArea.textContent=c.area;capText.textContent=c.txt;
+function setChapter(i){if(i===curCh)return;curCh=i;chP=-1;const c=CHAP[i];capName.textContent=c.name;capArea.textContent=c.area;
+  // txt describes the flat as it comes; once it is furnished differently `any`, about the room alone, stands in for it
+  capText.textContent=hook.plain&&hook.plain()?c.any||c.txt:c.txt;
   capCount.textContent=(i+1)+'/'+CHAP.length;
   steps.forEach((b,j)=>{b.className=j<i?'done':j===i?'now':'';if(j===i)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');});
-  chipsEl.style.setProperty('--p','0%');markRoom(c.name);}
+  chipsEl.style.setProperty('--p','0%');}
 function chapterAt(f){let i=0;CHAP.forEach((c,j)=>{if(f>=c.f)i=j;});return i;}
 function tourStep(dt){
   if(!tourPaused)tourR+=dt;const f=realToFilm(tourR);
-  if(f>=T_END-.01){enterOrbit();return;}
-  applyPose(tourPose(f));setChapter(chapterAt(f));drawMini(camera.position.x,camera.position.z,tourPose(f).yaw);
+  if(f>=T_END-.01){Object.assign(walk,START);enterWalk();return;}
+  const tp=tourPose(f);if(!tourPaused){const k=Math.exp(-dt*3.5);glance[0]*=k;glance[1]*=k;}tp.yaw+=glance[0];tp.pit=Math.max(-1.2,Math.min(1.2,tp.pit+glance[1]));applyPose(tp);walk.x=tp.x;walk.z=tp.z;walk.yaw=bodyYaw=tp.yaw;setChapter(chapterAt(f));
   // how far into this room, in whole percent, so the step's fill only restyles when it moves
   const c=CHAP[curCh],end=curCh+1<CHAP.length?CHAP[curCh+1].f:T_END,p=Math.round(clamp01((f-c.f)/(end-c.f))*100);
   if(p!==chP){chP=p;chipsEl.style.setProperty('--p',p+'%');}
@@ -677,51 +784,61 @@ function musicStart(){try{
 // the beat lands on its home chord and rings out for about 3 s; the master follows it down after that
 function musicStop(){try{if(!AC)return;master.gain.cancelScheduledValues(AC.currentTime);master.gain.setTargetAtTime(0,AC.currentTime+3.5,.4);
   clearInterval(musicTimer);musicTimer=null;if(beat){beat.end(AC.currentTime);ending=beat;beat=null;}}catch(e){}}
-el$('bSound').addEventListener('click',()=>{musicOn=!musicOn;el$('bSound').setAttribute('aria-pressed',musicOn);el$('bSound').querySelector('span').textContent=tr(musicOn?'Sound on':'Sound off');
+function setSound(v){musicOn=!!v;
   try{if(!AC)return;clearTimeout(idleTimer);
     if(musicOn){AC.resume();master.gain.setTargetAtTime(musicTimer?MUSIC:0,AC.currentTime,.3);sfx.gain.setTargetAtTime(1,AC.currentTime,.05);}
     else{master.gain.setTargetAtTime(0,AC.currentTime,.1);sfx.gain.setTargetAtTime(0,AC.currentTime,.01);
       // a suspended context freezes one-off sounds part way; end them so they do not play, out of date, on unmute
       // (60 ms after the 10 ms fade above, so they are already silent and do not click)
-      shots.forEach(s=>{try{s.stop(AC.state==='running'?AC.currentTime+.06:0);}catch(e){}});shots.clear();idleTimer=setTimeout(()=>{if(!musicOn)AC.suspend();},500);}}catch(e){}});
+      shots.forEach(s=>{try{s.stop(AC.state==='running'?AC.currentTime+.06:0);}catch(e){}});shots.clear();idleTimer=setTimeout(()=>{if(!musicOn)AC.suspend();},500);}}catch(e){}}
 
-/* mode switching */
-const hintEl=el$('hint'),HINT_ORBIT=hintEl.textContent,coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
-// the how-to line, one piece per clause: a clause that opens with keys (W A S D, E, Shift, Esc) shows them as key caps
-function setHint(s){hintEl.textContent='';s.split(' · ').forEach((part,i)=>{const sp=document.createElement('span'),m=part.match(/^(Shift|Esc|[A-Z](?: [A-Z])*) (.+)$/);
-  if(m){m[1].split(' ').forEach(k=>{const kb=document.createElement('kbd');kb.textContent=k;sp.appendChild(kb);});
-    const t=document.createElement('span');t.className='m';t.textContent=m[2];sp.appendChild(t);}
-  else{sp.textContent=part;if(i)sp.className='m';}
-  hintEl.appendChild(sp);});}
-function ui(){stage.dataset.mode=document.body.dataset.mode=uiMode;
-  // the modes are one switch: the orange marker slides to the one in use
-  el$('modes').style.setProperty('--i',['orbit','walk','tour'].indexOf(uiMode));
-  el$('bDoll').setAttribute('aria-pressed',uiMode==='orbit');el$('bWalk').setAttribute('aria-pressed',uiMode==='walk');
-  el$('bTour').setAttribute('aria-pressed',uiMode==='tour');
-  setHint(uiMode==='walk'?tr(coarse?'Left stick to move · drag to look · tap the button to use':'Click or drag to look · W A S D move · E use · Shift run · Esc frees the mouse'):HINT_ORBIT);
-  if(uiMode!=='tour')markRoom(null);
-  layout();}
-function hideWelcome(){el$('welcome').hidden=true;layout();}
+/* ---------- views: first person, third person, floor plan, tour ---------- */
+// mode is what the camera is doing (walk, orbit, tour, fly); uiMode is where you are or are going (walk, orbit, tour)
+var mode='walk',uiMode='walk',todReady=false;
+const viewName=()=>uiMode==='walk'?(third?'third':'first'):uiMode==='orbit'?'plan':'tour';
+function ui(){stage.dataset.mode=document.body.dataset.mode=uiMode;document.body.dataset.view=viewName();document.body.dataset.plan=plan;emit('view',viewName());}
 function stopTour(){musicStop();curCh=-1;tourPaused=false;pauseUI();}
-function enterOrbit(v){
-  v=v||'over';leavePlay();stopTour();uiMode='orbit';ui();idleAudio();joy.x=joy.y=0;for(const k in kd)kd[k]=0;
-  const a=VIEWS[v];flyTo(orbitPose(a),1.5,()=>{cam.az=a.az;cam.el=a.el;cam.d=a.d;cam.t.set(a.t[0],a.t[1],a.t[2]);tween=null;mode='orbit';restoreOutside();place();
-    // back at full resolution after every walk or tour, so a slow moment in one does not soften the next
-    prCap=PR_MAX;prClimb=null;   // and a fresh try at climbing
+function calmKeys(){joy.x=joy.y=0;for(const k in kd)kd[k]=0;auto=null;turnTo=null;}
+function enterPlan(kind){
+  const was=plan;plan=kind||plan;
+  if(uiMode==='orbit'&&mode==='orbit'){ui();fitted=true;tweenTo(planView(plan),was===plan?500:900);return;}
+  leavePlay();stopTour();uiMode='orbit';ui();idleAudio();calmKeys();
+  const a=planView('3d'),b=planView(plan),top=plan==='2d'?{az:0,el:1.5702,fov:FOV3,t:b.t,d:b.d*tanH(FOV2)/tanH(FOV3)}:a;
+  flyTo(orbitPose(top),1.3,()=>{cam.az=top.az;cam.el=top.el;cam.d=top.d;cam.fov=top.fov;cam.t.fromArray(top.t);mode='orbit';fitted=true;restoreOutside();place();
+    if(plan==='2d')tweenTo(b,450);
+    prCap=PR_MAX;prClimb=null;   // back at full resolution after every walk or tour, and a fresh try at climbing
     if(pixelRatio<PR_MAX){pixelRatio=PR_MAX;slowFrames=fastFrames=0;renderer.setPixelRatio(pixelRatio);resize();}});
 }
-function enterWalk(){
-  hideWelcome();if(uiMode==='walk'){enterOrbit();return;}
-  const fromTour=uiMode==='tour'&&mode==='tour';stopTour();prepInside();uiMode='walk';ui();colT=0;
-  if(fromTour){const p=curPose();walk.x=p.x;walk.z=p.z;walk.yaw=p.yaw;walk.pit=Math.max(-.5,p.pit);buildColliders();mode='walk';return;}
-  Object.assign(walk,FLAT.start);
-  flyTo({x:walk.x,y:1.55,z:walk.z,yaw:walk.yaw,pit:walk.pit,fov:72},1.3,()=>{buildColliders();mode='walk';});
+function enterWalk(as){
+  if(as)third=as==='third';
+  if(uiMode==='walk'){if(third&&seat.thing)stand();
+    if(third&&thirdK===0){boom=.05;
+      // with a wall close behind there is no room for the camera, so the person walks out in front of it instead
+      const f=V(Math.sin(walk.yaw),0,Math.cos(walk.yaw)),b=rayWalls(walk.x,1.3,walk.z,-f.x,0,-f.z,2.6),room=b?b.t-.25:2.4;let go=0;while(room+go<2&&go<2&&!blocked(walk.x+f.x*(go+.1),walk.z+f.z*(go+.1)))go+=.1;
+      if(go>.15)walkTo(walk.x+f.x*go,walk.z+f.z*go);}
+    ui();return;}
+  const fromTour=uiMode==='tour'&&mode==='tour';stopTour();prepInside();uiMode='walk';ui();colT=0;calmKeys();buildColliders();unstick();
+  if(fromTour){walk.pit=Math.max(-.5,Math.min(.3,curPose().pit));boom=.05;mode='walk';return;}
+  thirdK=third?1:0;boom=2.5;
+  flyTo(camPose(0),1.1,()=>{mode='walk';});
 }
+// go to a room: on foot when already inside, or straight there
+let chosen=null;   // the room asked for keeps its name until you walk on, even where it is looked at from the next one
+function goPlace(key,onFoot){const p=PLACES.find(q=>q.key===key);if(!p)return;chosen=p;if(onFoot&&uiMode==='walk'){walkTo(p.cam.x,p.cam.z,p.cam);return;}standAt(p.cam);}
+// c: {x,z,yaw,pit}
+function standAt(c){
+  if(uiMode!=='walk'){Object.assign(walk,{x:c.x,z:c.z,yaw:c.yaw,pit:c.pit});bodyYaw=c.yaw;zoomF=zoomT=1;enterWalk();return;}
+  auto=null;turnTo=null;leavePlay();Object.assign(walk,{x:c.x,z:c.z,yaw:c.yaw,pit:c.pit});bodyYaw=c.yaw;zoomF=zoomT=1;if(colDirty)buildColliders();unstick();boom=2.5;
+  flyTo(camPose(0),.8,()=>{mode='walk';});}
+function resetView(){zoomT=1;if(uiMode==='orbit'){if(mode==='orbit'){fitted=true;tweenTo(planView(plan));}return;}if(uiMode==='tour')return;goPlace((placeAt(walk.x,walk.z)||PLACES[0]).key);}
 function startTour(quick){
-  hideWelcome();if(uiMode==='tour'&&!quick){enterOrbit();return;}
-  leavePlay();resetPlay();prepInside();buildColliders();uiMode='tour';ui();tourR=0;tourPaused=false;curCh=-1;pauseUI();setChapter(0);musicStart();
+  if(uiMode==='tour'&&!quick)return;
+  leavePlay();if(person)person.group.visible=false;resetPlay();prepInside();buildColliders();calmKeys();zoomF=zoomT=1;uiMode='tour';ui();glance[0]=glance[1]=0;tourR=0;tourPaused=false;curCh=-1;pauseUI();setChapter(0);musicStart();
   flyTo(tourPose(0),1.5,()=>{mode='tour';});
 }
+// the plan fits the window again after its size changed, unless the visitor has moved it
+function refit(){if(mode==='orbit'&&fitted){const a=planView(plan);tween=null;cam.az=a.az;cam.el=a.el;cam.d=a.d;cam.fov=a.fov;cam.t.fromArray(a.t);invalidate();}}
+function setView(v,kind){if(v==='plan'||v==='plan2'||v==='plan3')enterPlan(v==='plan2'?'2d':v==='plan3'?'3d':kind);else if(v==='tour')startTour();else enterWalk(v);}
 function stepMode(now){
   const dt=Math.min(.05,Math.max(0,(now-lastNow)/1000));lastNow=now;
   if(mode==='fly'){let u=Math.min(1,(performance.now()-fly.t0)/fly.dur);u=sstep(u);const a=fly.from,b=fly.to;
@@ -731,15 +848,8 @@ function stepMode(now){
   else if(mode==='walk')walkStep(dt);
   else if(mode==='tour')tourStep(dt);
 }
-el$('bDoll').addEventListener('click',()=>{hideWelcome();if(uiMode==='orbit')go('over');else enterOrbit();});
-// a mode already in use stays as it is, as in any switch; the dollhouse's own button still brings its view back
-el$('bWalk').addEventListener('click',()=>{if(uiMode!=='walk')enterWalk();});
-el$('bTour').addEventListener('click',()=>{if(uiMode!=='tour')startTour();});
-el$('wTour').addEventListener('click',()=>startTour());
-el$('wWalk').addEventListener('click',enterWalk);
-el$('wDoll').addEventListener('click',()=>{hideWelcome();go('over');});
 
-/* realistic lighting: reflections from a lit room, filmic colour, soft contact shadows */
+/* ---------- realistic lighting: reflections from a lit room, filmic colour, soft contact shadows ---------- */
 var realActive=false;let realOn=true,envRT=null,aoMesh=null,aoCtx=null,aoTex=null,aoSig='';
 // and the photo look on top (photo.js): shading where surfaces meet, glow, a colour grade, a sharper picture when still
 let photo=null,photoMore=false;
@@ -747,13 +857,22 @@ let photo=null,photoMore=false;
 // to hold there, and the last climb
 let photoLevel={},photoFloor={in:0,out:0},photoClimbed=null,lastView='out';
 todBase.dl=1;
-const REAL={metal:{metalness:.9,roughness:.22},glass:{roughness:.03},counter:{roughness:.3},kTop:{roughness:.22},kSplash:{roughness:.2},floor:{roughness:.5},kBlack:{roughness:.38},black:{roughness:.3},white:{roughness:.45},kWhite:{roughness:.45}};
+const REAL={metal:{metalness:.9,roughness:.22},glass:{roughness:.03},counter:{roughness:.3},kTop:{roughness:.22},kSplash:{roughness:.2},floor:{roughness:.42},kBlack:{roughness:.38},black:{roughness:.3},white:{roughness:.45},kWhite:{roughness:.45}};
 const ORIG={};Object.keys(REAL).forEach(k=>{ORIG[k]={};Object.keys(REAL[k]).forEach(p=>{ORIG[k][p]=M[k][p];});});
-if(!LOWQ){M.floor.bumpMap=M.floor.map;M.floor.bumpScale=.12;}
+if(!LOWQ){M.floor.bumpMap=M.floor.map;M.floor.bumpScale=.004;}
+// the floor is the developer's oak under every palette
+M.floor.color.copy(lin('#d8bb98'));linDone.add(M.floor);
+['wall','wood','woodDark','sofa','rug','fabric','accent','led','counter','cabinet'].forEach(k=>linDone.add(M[k]));
+// plain hex colours to linear light, once per material (see lin)
+// a wall throws its shadow from its lit side: from the back of it, the sun came in along the inside corners
+M.wall.shadowSide=THREE.FrontSide;
+function toLinear(){const go=m=>{if(!m||linDone.has(m))return;linDone.add(m);if(m.isShaderMaterial||m.toneMapped===false&&m.isMeshBasicMaterial)return;if(m.color)m.color.convertSRGBToLinear();if(m.emissive)m.emissive.convertSRGBToLinear();};
+  Object.values(M).forEach(go);leafMats.forEach(go);scene.traverse(o=>{if(!o.material)return;let p=o;for(;p;p=p.parent)if(p===viewG)return;(Array.isArray(o.material)?o.material:[o.material]).forEach(go);});
+  Object.values(M).forEach(even);eachMat(even);}
 function makeEnv(){
   const pm=new THREE.PMREMGenerator(renderer),es=new THREE.Scene();
   const c=document.createElement('canvas');c.width=8;c.height=256;const g=c.getContext('2d'),gr=g.createLinearGradient(0,0,0,256);
-  gr.addColorStop(0,'#fff6e8');gr.addColorStop(.45,'#d7dce4');gr.addColorStop(.52,'#aeb4bd');gr.addColorStop(1,'#6b5238');g.fillStyle=gr;g.fillRect(0,0,8,256);
+  gr.addColorStop(0,'#fff6e8');gr.addColorStop(.45,'#d7dce4');gr.addColorStop(.52,'#aeb4bd');gr.addColorStop(1,'#8a6f54');g.fillStyle=gr;g.fillRect(0,0,8,256);
   const tex=new THREE.CanvasTexture(c);tex.encoding=THREE.sRGBEncoding;
   es.add(new THREE.Mesh(new THREE.SphereGeometry(50,32,16),new THREE.MeshBasicMaterial({map:tex,side:THREE.BackSide})));
   function panel(w,h,x,y,z,col,k){const m=new THREE.MeshBasicMaterial({color:new THREE.Color(col).multiplyScalar(k),side:THREE.DoubleSide});const p=new THREE.Mesh(new THREE.PlaneGeometry(w,h),m);p.position.set(x,y,z);p.lookAt(0,0,0);es.add(p);}
@@ -761,24 +880,27 @@ function makeEnv(){
   envRT=pm.fromScene(es,.03);pm.dispose();
 }
 function eachMat(fn){const seen=new Set();scene.traverse(o=>{const m=o.material;if(!m)return;(Array.isArray(m)?m:[m]).forEach(x=>{if(!seen.has(x)){seen.add(x);fn(x);}});});}
-function envIntensity(){const k=.4*(.1+.9*todBase.dl);eachMat(m=>{if(m.isMeshStandardMaterial)m.envMapIntensity=k;});}
+const envK=()=>ENV*(.12+.88*todBase.dl);
+function envIntensity(){const k=envK();eachMat(m=>{if(m.isMeshStandardMaterial)m.envMapIntensity=k;});Object.values(M).forEach(m=>{m.envMapIntensity=k;});pieceKit.materials.forEach(m=>{m.envMapIntensity=k;});}
 function buildAO(){
-  const PX=100,cw=Math.round((W+.4)*PX),ch=Math.round((D+.4)*PX);
+  const PX=LOWQ?60:100,cw=Math.round((W+.4)*PX),ch=Math.round((D+.4)*PX);
   if(!aoMesh){const c=document.createElement('canvas');c.width=cw;c.height=ch;aoCtx=c.getContext('2d');aoTex=new THREE.CanvasTexture(c);
-    aoMesh=new THREE.Mesh(new THREE.PlaneGeometry(W+.4,D+.4),new THREE.MeshBasicMaterial({map:aoTex,transparent:true,depthWrite:false,opacity:1}));
+    aoMesh=new THREE.Mesh(new THREE.PlaneGeometry(W+.4,D+.4),new THREE.MeshBasicMaterial({map:aoTex,transparent:true,depthWrite:false,opacity:AO_K}));
     aoMesh.rotation.x=-Math.PI/2;aoMesh.position.set(W/2,.004,D/2);aoMesh.renderOrder=1;aoMesh.visible=false;scene.add(aoMesh);}
-  let sig=colliders.length+':';let sum=0;colliders.forEach(c=>{sum+=c[0]*3+c[1]*5+c[2]*7+c[3]*11;});sig+=Math.round(sum*50);
+  let sig=colliders.length+':'+pieceBoxes.length+':';let sum=0;colliders.forEach(c=>{sum+=c[0]*3+c[1]*5+c[2]*7+c[3]*11;});pieceBoxes.forEach(p=>{sum+=p.x*3+p.z*7+p.c*5+p.s*11+p.rects.length;});sig+=Math.round(sum*50);
   if(sig===aoSig)return;aoSig=sig;
   const g=aoCtx;g.clearRect(0,0,cw,ch);g.save();g.fillStyle='#000';g.shadowOffsetX=3000;
   colliders.forEach(c=>{if(c[4]>.25)return;const w=c[1]-c[0],d=c[3]-c[2],wall=Math.min(w,d)<=.26&&Math.max(w,d)>.7;
-    g.shadowColor='rgba(0,0,0,'+(wall?.5:.62)+')';g.shadowBlur=wall?26:14;g.fillRect((c[0]+.2)*PX-3000,(c[2]+.2)*PX,w*PX,d*PX);});
+    g.shadowColor='rgba(0,0,0,'+(wall?.5:.62)+')';g.shadowBlur=(wall?26:14)*PX/100;g.fillRect((c[0]+.2)*PX-3000,(c[2]+.2)*PX,w*PX,d*PX);});
+  pieceBoxes.forEach(p=>{g.shadowColor='rgba(0,0,0,.5)';g.shadowBlur=16*PX/100;g.save();g.transform(p.c,-p.s,p.s,p.c,(p.x+.2)*PX-3000,(p.z+.2)*PX);
+    p.rects.forEach(q=>g.fillRect(q[0]*PX,q[1]*PX,(q[2]-q[0])*PX,(q[3]-q[1])*PX));g.restore();});
   g.restore();aoTex.needsUpdate=true;invalidate();
 }
 function setReal(){
   const on=realOn;if(on===realActive)return;realActive=on;
   if(on&&!envRT)makeEnv();
   scene.environment=on?envRT.texture:null;
-  renderer.toneMapping=on?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;renderer.toneMappingExposure=1.0;
+  renderer.toneMapping=on?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;
   Object.keys(REAL).forEach(k=>Object.assign(M[k],on?REAL[k]:ORIG[k]));
   if(on){buildColliders();buildAO();envIntensity();}
   if(aoMesh)aoMesh.visible=on;
@@ -787,62 +909,12 @@ function setReal(){
   eachMat(m=>{m.needsUpdate=true;});
   stage.dataset.real=on?'1':'0';syncCeil();invalidate();
 }
-// the photo look (photo.js), with the room labels kept out of it; if it cannot start, realistic lighting draws without it
+// drawn on top of the finished picture: the marks round a chosen piece (design.js)
+const overG=new THREE.Group();scene.add(overG);hook.hidden=[dressG,dressE];
 function makePhoto(){if(photo||!window.PhotoLook||renderer.getContext().isContextLost())return;
   const ca=renderer.getContext().getContextAttributes();   // what the canvas got: a browser may refuse multisampling
-  try{const p=window.PhotoLook(renderer,scene,camera,{lite:LOWQ,antialias:ca?!!ca.antialias:AA,overlay:labelG});photo=p.ok?p:null;}catch(e){photo=null;}
+  try{const p=window.PhotoLook(renderer,scene,camera,{lite:LOWQ,antialias:ca?!!ca.antialias:AA,overlay:overG});photo=p.ok?p:null;}catch(e){photo=null;}
   photoLevel={};photoFloor={in:0,out:0};photoClimbed=null;}
-el$('bReal').addEventListener('click',()=>{realOn=!realOn;el$('bReal').setAttribute('aria-pressed',realOn);el$('bReal').querySelector('span').textContent=tr(realOn?'Realistic lighting':'Basic lighting');setReal();stage.dataset.real=realOn?'1':'0';});
-/* the panel: folded away on a computer, a sheet pulled up from the bottom on a phone */
-const PHONE=window.matchMedia?matchMedia('(max-width:820px)'):{matches:false},rootStyle=document.documentElement.style;
-const bHide=el$('bHide'),grab=el$('grab');
-bHide.addEventListener('click',()=>{const slim=!document.body.classList.contains('slim');document.body.classList.toggle('slim',slim);bHide.setAttribute('aria-pressed',slim);});
-// on a phone the time of day moves under the flat's name in the sheet; on a computer it sits under the modes
-function layout(){
-  const slot=el$('todSlot'),tod=el$('tod'),island=document.querySelector('.island'),want=PHONE.matches?slot:island;
-  if(tod.parentNode!==want){const f=document.activeElement===el$('todR');want.appendChild(tod);if(f)el$('todR').focus();}
-  if(!PHONE.matches&&document.body.classList.contains('open'))sheet(false);
-  peek();}
-// how much of the sheet shows: its handle and the flat's name (with the language switch beside it), and the time of day
-// while in the dollhouse; under the welcome card only the name, so the card keeps its room
-function peek(){
-  if(!PHONE.matches){rootStyle.setProperty('--peek','0px');return;}
-  const orbit=uiMode==='orbit'&&el$('welcome').hidden,last=orbit?el$('todSlot'):aside.querySelector('h1');
-  rootStyle.setProperty('--peek',Math.ceil(last.offsetTop+last.offsetHeight+(orbit?4:16))+'px');}
-// the open sheet covers the 3D, so the controls under it leave the tab order until it folds
-function sheet(open){
-  if(!PHONE.matches)open=false;
-  document.body.classList.toggle('open',open);grab.setAttribute('aria-expanded',open);stage.inert=open;
-  if(!open)aside.scrollTop=0;}
-grab.addEventListener('click',()=>{if(dragged)return;sheet(!document.body.classList.contains('open'));});
-el$('scrim').addEventListener('click',()=>sheet(false));
-// tabbing into the folded sheet past its visible top opens it, so the focus is never out of sight
-aside.addEventListener('focusin',e=>{if(PHONE.matches&&!document.body.classList.contains('open')&&!e.target.closest('.grab,.ptop,#todSlot'))sheet(true);});
-// a tap on the folded sheet, anywhere but a link or a control, opens it
-aside.addEventListener('click',e=>{if(dragged||!PHONE.matches||document.body.classList.contains('open')||e.target.closest('a,button,input'))return;sheet(true);});
-// the sheet follows a finger: drag the handle (or, while folded, any of it) up to open and down to fold
-let drag=null,dragged=false;
-aside.addEventListener('pointerdown',e=>{
-  if(!PHONE.matches)return;const open=document.body.classList.contains('open');
-  if(open?!e.target.closest('.grab'):e.target.closest('a,input,button:not(.grab)'))return;
-  dragged=false;drag={y:e.clientY,id:e.pointerId,open:open,h:aside.offsetHeight,p:parseFloat(rootStyle.getPropertyValue('--peek'))||0};});
-addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const dy=e.clientY-drag.y;
-  if(!dragged&&Math.abs(dy)<6)return;dragged=true;aside.style.transition='none';
-  aside.style.transform='translateY('+Math.max(0,Math.min(drag.h-drag.p,(drag.open?0:drag.h-drag.p)+dy))+'px)';});
-['pointerup','pointercancel'].forEach(n=>addEventListener(n,e=>{if(!drag||e.pointerId!==drag.id)return;const dy=e.clientY-drag.y,was=drag.open;drag=null;
-  aside.style.transition=aside.style.transform='';
-  if(dragged){sheet(was?dy<40:dy<-40);setTimeout(()=>{dragged=false;},0);}}));
-addEventListener('keydown',e=>{if(e.code==='Escape'&&document.body.classList.contains('open')){sheet(false);grab.focus();e.stopImmediatePropagation();}},true);
-// on a phone, things to try is a chip over the 3D that opens the sheet at the list
-el$('tryChip').addEventListener('click',()=>{sheet(true);aside.scrollTop=el$('try').offsetTop-grab.offsetHeight-8;el$('try').querySelector('h2').focus({preventScroll:true});});
-if(PHONE.addEventListener)PHONE.addEventListener('change',layout);else if(PHONE.addListener)PHONE.addListener(layout);
-addEventListener('resize',peek);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(peek);
-todReady=true;setTod(13);ui();setReal();
-// walking rebuilds the contact shadows every second; the dollhouse rebuilds them after a panel change.
-// A panel change can show, hide, move or recolour anything, so the merged meshes and the shadow map are redone too.
-// Only buttons change the flat; the view buttons, the labels toggle, the panel's own buttons (data-ui) and clicks on text change nothing that is merged.
-document.querySelector('aside').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.closest('#views,[data-ui]')||b===bL)return;
-  if(realActive)buildColliders();bakeDirty=true;shadowsChanged();});
 
 /* ---------- play: things you can use while walking ---------- */
 const V=(x,y,z)=>new THREE.Vector3(x,y,z),points=list=>list.map(p=>V(p[0],p[1],p[2]));
@@ -878,25 +950,23 @@ function water(x,top,z,bottom){const m=new THREE.Mesh(new THREE.CylinderGeometry
 const steam=[0,1,2,3,4].map(()=>{const m=new THREE.Mesh(new THREE.SphereGeometry(.03,10,8),new THREE.MeshBasicMaterial({color:'#ffffff',transparent:true,opacity:0,depthWrite:false}));m.visible=false;root.add(m);return m;});
 const kettle={left:0,sound:null,at:null};
 
-
 const GOALS=[['door','Close a door'],['light','Flip a light switch'],['screen','Turn off a screen'],['curtain','Draw the curtains'],
   ['tap','Run a tap'],['kettle','Boil the kettle'],['sofa','Sit on the sofa'],['bed','Lie on the bed']];
 const done=new Set();
-const goalEls={};
-// the list is in the panel while walking; on a phone a chip over the 3D shows the count and opens it
-GOALS.forEach(g=>{const li=document.createElement('li');li.innerHTML=ic('todo').replace('class="i"','class="i no"')+ic('check').replace('class="i" aria-hidden="true"','class="i yes" role="img" aria-label="✓"')+'<span></span>';
-  li.lastChild.textContent=tr(g[1]);el$('try').querySelector('ul').appendChild(li);goalEls[g[0]]=li;});
-function score(){const n=done.size+'/'+GOALS.length;el$('try').querySelector('.n').textContent=n;el$('tryChip').querySelector('b').textContent=n;
-  el$('try').querySelector('.prog i').style.width=(done.size/GOALS.length*100)+'%';}
 let toastTimer=0;
-function toast(text){const t=el$('toast');t.textContent=text;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2600);}
-function achieve(key){if(!key||done.has(key))return;done.add(key);goalEls[key].className='done';score();SOUND.done();
+function toast(text){const t=el$('toast');t.textContent=text;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),Math.max(2600,text.length*60));}
+function achieve(key){if(!key||done.has(key))return;done.add(key);SOUND.done();emit('goal',key);
   if(done.size===GOALS.length)toast(tr('You have tried everything. Welcome home!'));}
 
-/* everything usable, in one table. toggle: flips and eases between two states. once: does something. seat: sit or lie down. */
+/* everything usable, in one table. toggle: flips and eases between two states. once: does something. seat: sit or lie down.
+   of: the flat's own piece it belongs to, so it moves and goes away with that piece. */
 const THINGS=[];
+const moveTo=(nat,q)=>nat&&nat.map?nat.map(q):q;
 const thing=(kind,o)=>{if(o.label){const say=o.label;o.label=function(on){return tr(say.call(this,on));};}
-  return THINGS.push(Object.assign({kind:kind,on:false,t:0,when:()=>true},o));};
+  if(o.of){const nat=()=>natives[o.of],when=o.when,at=o.at,pose=o.pose;o.when=()=>!!nat()&&nat().here!==false&&(!when||when());
+    o.at=function(){return at.call(this).map(q=>{const m=moveTo(nat(),[q.x,q.y,q.z]);return V(m[0],m[1],m[2]);});};
+    if(pose)Object.defineProperty(o,'pose',{enumerable:true,get(){const m=moveTo(nat(),[pose.x,pose.y,pose.z]);return{x:m[0],y:m[1],z:m[2],yaw:pose.yaw+((nat().turn)||0),pit:pose.pit};}});}
+  const t={kind:kind,on:false,t:0,when:()=>true};Object.defineProperties(t,Object.getOwnPropertyDescriptors(o));THINGS.push(t);return t;};
 function slidingDoor(group,axis,travel,when,openAt,shutAt,shut){LIVE.add(group);
   thing('toggle',{goal:'door',sound:'slide',shut:shut,when:when,at:function(){return points(this.on?shutAt:openAt.concat(shutAt));},   // looking into the open doorway closes it too
     label:on=>on?'Open the door':'Close the door',apply:t=>{group.position[axis]=travel*t;}});
@@ -921,38 +991,55 @@ function kettleAt(x,top,z){kettle.at=[x,top,z];
     run:()=>{kettle.left=7;SOUND.click();kettle.sound=rush('lowpass',500,7,.02,900);
       if(kettle.sound)kettle.sound.gain.gain.linearRampToValueAtTime(.16,AC.currentTime+6.5);}});
 }
-function seatAt(goal,label,anchors,pose,when){thing('seat',{goal:goal,when:when,at:()=>points(anchors),label:()=>label,pose:pose});}
-flat.play({thing,points,water,slidingDoor,swingDoor,lightSwitches,drapes,faucet,kettleAt,seatAt,SOUND});
+function seatAt(goal,label,anchors,pose,when,of){thing('seat',{goal:goal,when:when,of:of,at:()=>points(anchors),label:()=>label,pose:pose});}
+// every TV shows the same picture, so they share one switch: at() gives the middle of each screen that is there now
+const screens=[];
+function screenAt(at,of){screens.push(()=>{const n=of&&natives[of];if(of&&(!n||n.here===false))return[];const q=at();return n?q.map(p=>{const m=moveTo(n,[p.x,p.y,p.z]);return V(m[0],m[1],m[2]);}):q;});}
+thing('toggle',{goal:'screen',sound:'click',at:()=>[].concat(...screens.map(f=>f())),label:on=>on?'Turn on the TV':'Turn off the TV',apply:t=>{M.tv.emissiveIntensity=TV_K*(1-t);}});
+flat.play({thing,points,water,slidingDoor,swingDoor,lightSwitches,drapes,faucet,kettleAt,seatAt,screenAt,SOUND});
+// seats that come and go with the pieces (design.js)
+let pieceSeats=[];
 
 // standing or sitting: walk.x and walk.z stay where you stood, so getting up returns you there
 const seat={thing:null,last:null,k:0};
-function sit(t){seat.thing=seat.last=t;walk.yaw=t.pose.yaw;walk.pit=t.pose.pit;achieve(t.goal);SOUND.swish();}
-function stand(){seat.thing=null;walk.pit=-.05;}
+function sit(t){auto=null;turnTo=null;if(third){third=false;backTo=true;ui();}seat.thing=seat.last=t;walk.yaw=t.pose.yaw;walk.pit=t.pose.pit;achieve(t.goal);SOUND.swish();}
+function stand(){seat.thing=null;walk.pit=-.05;if(backTo){backTo=false;third=true;boom=.05;ui();}}
 let bob=0;
 function eyePose(){
-  const k=sstep(seat.k),to=seat.last?seat.last.pose:walk,rise=calm?0:.022*Math.abs(Math.sin(bob));
+  const k=sstep(seat.k),to=seat.last?seat.last.pose:walk,rise=calm||third?0:.018*Math.abs(Math.sin(bob));
   return{x:walk.x+((seat.last?to.x:walk.x)-walk.x)*k,y:1.55+rise+((seat.last?to.y:1.55)-1.55-rise)*k,z:walk.z+((seat.last?to.z:walk.z)-walk.z)*k,yaw:walk.yaw,pit:walk.pit,fov:72};
 }
 
-// the thing under the crosshair: close enough, near the middle of the view, and not behind a wall
-const ray=new THREE.Raycaster(),look=new THREE.Vector3(),dir=new THREE.Vector3();ray.layers.enableAll();   // see the walls even when merged for drawing
+// what can be used from here: near enough, and not behind a wall
+const dir=new THREE.Vector3(),eye=new THREE.Vector3(),look=new THREE.Vector3();
+const usable=()=>THINGS.concat(pieceSeats);
+function seen(p){dir.subVectors(p,eye);const d=dir.length();dir.divideScalar(d);const h=rayWalls(eye.x,eye.y,eye.z,dir.x,dir.y,dir.z,Math.max(0,d-.1));return !(h&&h.mat!=='glass');}
+// under the pointer
+function thingOn(ray){if(mode!=='walk')return null;eye.copy(ray.origin);const from=third?V(walk.x,1.4,walk.z):eye,q=new THREE.Vector3();let best=null,bs=1e9;
+  for(const t of usable()){if(t===seat.thing||!t.when())continue;const reach=t.kind==='seat'?0:seat.thing?3.6:2.4,r=.2;if(!reach)continue;
+    for(const p of t.at()){if(p.distanceTo(from)>reach)continue;ray.closestPointToPoint(p,q);const off=q.distanceTo(p);if(off>r)continue;const s=off+eye.distanceTo(p)*.05;if(s<bs&&seen(p)){bs=s;best=t;}}}
+  return best;}
+// ahead of you: for the E key, and the button on a phone
 function aimed(){
-  if(mode!=='walk')return null;
-  camera.getWorldDirection(look);
-  const reach=seat.thing?3.6:1.9,solid=wallG.children.filter(c=>c.material!==M.glass);
+  if(mode!=='walk'||auto)return null;
+  if(third){eye.set(walk.x,1.5,walk.z);look.set(Math.sin(bodyYaw),-.18,Math.cos(bodyYaw)).normalize();}
+  else{eye.copy(camera.position);camera.getWorldDirection(look);}
+  const reach=seat.thing?3.6:third?1.5:1.9,narrow=third?.74:.94;
   let best=null,bestScore=0;
-  for(const t of THINGS){if(t===seat.thing||!t.when())continue;
+  for(const t of usable()){if(t===seat.thing||!t.when())continue;
     for(const p of t.at()){
-      dir.subVectors(p,camera.position);const d=dir.length();if(d>reach)continue;dir.divideScalar(d);
-      const aim=dir.dot(look),sc=aim-d*.02;if(aim<.94||sc<=bestScore)continue;
-      ray.set(camera.position,dir);ray.far=Math.max(0,d-.08);if(ray.intersectObjects(solid).length)continue;
+      dir.subVectors(p,eye);const d=dir.length();if(d>reach)continue;dir.divideScalar(d);
+      const aim=dir.dot(look),sc=aim-d*.02;if(aim<narrow||sc<=bestScore||!seen(p))continue;
       best=t;bestScore=sc;}}
   return best;
 }
 function use(){
   if(mode!=='walk')return;const t=aimed();
   if(!t){if(seat.thing)stand();return;}
-  if(t.kind==='seat'){sit(t);return;}
+  useThing(t);
+}
+function useThing(t){
+  if(t.kind==='seat'){const p=t.at()[0];if(third||Math.hypot(p.x-walk.x,p.z-walk.z)<1.9||!walkTo(p.x,p.z,null,()=>sit(t)))sit(t);return;}
   invalidate();   // whatever it does changes the picture
   if(t.kind==='once'){t.run();achieve(t.goal);return;}
   const c=t.shut;
@@ -968,32 +1055,20 @@ function playStep(dt,moved){
   if(kettle.left>0){kettle.left-=dt;
     steam.forEach((m,i)=>{const u=((7-kettle.left)*.7+i/steam.length)%1;m.visible=kettle.left>0&&kettle.left<5;m.position.set(kettle.at[0]+Math.sin(i*2.1+u*4)*.03,kettle.at[1]+.2+u*.35,kettle.at[2]);m.scale.setScalar(.5+u);m.material.opacity=.45*(1-u);});
     if(kettle.left<=0){SOUND.click();toast(tr('The kettle has boiled'));invalidate();}}   // the frame that clears the last steam
-  const t=aimed(),button=el$('use'),text=t?t.label(t.on):seat.thing?tr('Stand up'):'';
+  const t=hook.busy&&hook.busy()?null:aimed(),button=el$('use'),text=t?t.label(t.on):seat.thing?tr('Stand up'):'';
   if(button.lastChild.textContent!==text)button.lastChild.textContent=text;
-  button.classList.toggle('show',!!text);el$('aim').classList.toggle('hot',!!t);
+  button.classList.toggle('show',!!text);
 }
 // leaving walk mode: stand up, finish anything half-moved, stop what makes noise
 function leavePlay(){
-  seat.thing=seat.last=null;seat.k=0;shadowsChanged();
+  el$('use').classList.remove('show');
+  seat.thing=seat.last=null;seat.k=0;if(backTo){backTo=false;third=true;ui();}shadowsChanged();
   THINGS.forEach(t=>{if(t.kind!=='toggle')return;if(t.flip&&t.on){t.on=false;t.flip(false);}t.t=t.on?1:0;t.apply(t.t);});
   kettle.left=0;steam.forEach(m=>{m.visible=false;});if(kettle.sound){kettle.sound.src.stop();kettle.sound=null;}
-  if(document.pointerLockElement===canvas)document.exitPointerLock();
   if(realActive)buildColliders();   // doors and curtains were just snapped to their end state: redo the contact shadows
 }
 // the tour walks through the doorways, so it starts from an untouched flat
 function resetPlay(){THINGS.forEach(t=>{if(t.kind==='toggle'){t.on=false;t.t=0;t.apply(0);}});lights.switched.fill(null);lightRooms();shadowsChanged();}
-score();
-
-// mouse look, as in a game: click to take the mouse, click again to use
-canvas.addEventListener('pointerdown',e=>{
-  if(mode!=='walk'||e.pointerType!=='mouse'||e.button!==0)return;
-  if(document.pointerLockElement===canvas){use();return;}
-  try{const r=canvas.requestPointerLock();if(r&&r.catch)r.catch(()=>{});}catch(err){}
-});
-document.addEventListener('mousemove',e=>{
-  if(mode!=='walk'||document.pointerLockElement!==canvas)return;
-  walk.yaw-=e.movementX*.0023;walk.pit=Math.max(-1.2,Math.min(1.2,walk.pit-e.movementY*.0023));
-});
 el$('use').addEventListener('click',e=>{use();e.currentTarget.blur();});
 
 /* ---------- merged drawing ---------- */
@@ -1011,16 +1086,20 @@ function bakeable(o){
   for(let p=o;p;p=p.parent){if(p===wallG)return true;if(LIVE.has(p))return false;if(p===root)return true;}
   return false;}
 function shownInScene(o){for(;o;o=o.parent)if(!o.visible)return false;return true;}
+// pieces are merged room by room, so a room out of sight is not drawn
+const sideOn=o=>{for(let p=o;p&&p!==root;p=p.parent)if(p.userData.item)return p.userData.side||null;return null;};
+const roomOf=o=>{for(let p=o;p&&p!==root;p=p.parent)if(p.userData.room!=null)return p.userData.room;return'';};
 function rebake(){
   bakeDirty=false;
+  if(hook.sides)hook.sides(()=>true);   // everything on the outer walls takes part; the frame then hides what is in the way
   proxies.forEach(p=>{scene.remove(p);p.geometry.dispose();});proxies.length=0;
   scene.updateMatrixWorld();
   const buckets=new Map();
-  root.traverse(o=>{if(!bakeable(o))return;o.layers.set(0);
+  root.traverse(o=>{if(!o.isMesh)return;o.layers.set(0);if(!bakeable(o))return;   // a piece that has been picked up is drawn by itself again
     // a wall piece's own visibility follows the camera every frame, so only its parents decide whether it is merged
     const wall=o.parent===wallG;
     if(!shownInScene(wall?wallG:o)||o.matrixWorld.determinant()<=0)return;   // hidden pieces wait for the next merge; mirrored ones are drawn as they are
-    const k=(wall?'wall'+(o.userData.side||'')+':':'')+o.material.uuid+(o.castShadow?'+c':'')+(o.receiveShadow?'+r':'');
+    const side=wall?o.userData.side:sideOn(o),k=(wall?'wall'+(side||'')+':':roomOf(o)+'/'+(side||'')+':')+o.material.uuid+(o.castShadow?'+c':'')+(o.receiveShadow?'+r':'');
     let list=buckets.get(k);if(!list)buckets.set(k,list=[]);list.push(o);});
   buckets.forEach(list=>{if(list.length<2)return;
     let nv=0,ni=0;list.forEach(o=>{nv+=o.geometry.attributes.position.count;ni+=o.geometry.index.count;});
@@ -1037,7 +1116,7 @@ function rebake(){
     geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('normal',new THREE.BufferAttribute(nor,3));
     geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));geo.setIndex(new THREE.BufferAttribute(idx,1));geo.computeBoundingSphere();
     const m=new THREE.Mesh(geo,list[0].material);m.castShadow=list[0].castShadow;m.receiveShadow=list[0].receiveShadow;
-    m.userData.proxy=true;m.userData.side=list[0].parent===wallG?list[0].userData.side:undefined;
+    m.userData.proxy=true;m.userData.side=list[0].parent===wallG?list[0].userData.side:sideOn(list[0]);
     m.matrixAutoUpdate=false;scene.add(m);proxies.push(m);});
   wallMask=-1;shadowsChanged();   // the frame then shows or hides the new wall meshes by side
 }
@@ -1101,37 +1180,67 @@ function frame(now){
     const s=idleGaps.slice().sort((a,b)=>a-b),med=s[3];
     if(s.length===6&&s[5]-s[0]<med*.2)vsync=med;else vsync+=(g-vsync)*(g<vsync?.3:.03);}
   lastTick=now;idleTick=true;
-  // the dollhouse at rest draws nothing; walking, the tour, camera flights and tweens draw every frame
-  if(!tween&&mode==='orbit'&&!needsRender&&!wantFrame&&!bakeDirty&&!photoMore){lastFrame=0;return;}
+  // at rest nothing is drawn; camera moves, tweens and the light settling in ask for frames themselves
+  if(!tween&&mode==='orbit'&&!needsRender&&!wantFrame&&!bakeDirty&&!photoMore&&!lightBusy()){lastFrame=0;return;}
   idleTick=false;
+  if(pieceKit.repaint(LOWQ?6:10)){needsRender=true;if(!pieceKit.repaint(0))relight();}   // rugs and prints in a new palette's colours, then the light that comes off them
+  if(lightStep())needsRender=true;
   const asked=needsRender||bakeDirty;needsRender=wantFrame=false;
-  if(tween){let u=Math.min(1,(now-tween.t0)/700);u=u*u*(3-2*u);const f=tween.from,a=tween.to;
-    cam.az=f.az+tween.daz*u;cam.el=f.el+(a.el-f.el)*u;cam.d=f.d+(a.d-f.d)*u;
-    cam.t.set(f.t.x+(a.t[0]-f.t.x)*u,f.t.y+(a.t[1]-f.t.y)*u,f.t.z+(a.t[2]-f.t.z)*u);if(u>=1)tween=null;}
-  if(mode==='orbit')place();else stepMode(now);
+  if(tween)tweenStep(now);
+  if(mode==='orbit'){place();lastNow=now;showPerson(0,0);if(colDirty&&!(press&&press.held))buildColliders();}else stepMode(now);
+  if(markT>0){markT=auto?1:Math.max(0,markT-.04);markM.material.opacity=.75*markT;markM.visible=markT>0;needsRender=true;}
+  if(chosen&&!auto&&mode==='walk'&&Math.hypot(walk.x-chosen.cam.x,walk.z-chosen.cam.z)>.35)chosen=null;
+  const at=chosen&&!auto?chosen:placeAt(walk.x,walk.z);if(at!==lastPlace){lastPlace=at;emit('place',at);}
   syncCeil();
-  // hide outer walls that stand between the camera and the rooms; hidden walls cast no shadow, so a change redraws the shadow map
+  adapt(now);drawFrame(asked);
+  if(photo&&photo.drew!==1)lastFrame=0;   // only moving frames count: one that drew nothing, or refined the still picture, says nothing about speed
+  idleTick=!!photo&&photo.drew===0;
+  emit('frame');
+}
+// everything between a settled camera and the picture on the screen
+function drawFrame(asked){
   if(bakeDirty){if(BAKE)rebake();else bakeDirty=false;}
-  const p=camera.position,hideN=fullWalls&&p.z<0,hideS=fullWalls&&p.z>D,hideW=fullWalls&&p.x<0,hideE=fullWalls&&p.x>W;
+  // hide outer walls that stand between the camera and the rooms; hidden walls cast no shadow, so a change redraws the shadow map
+  const p=camera.position,out=mode==='orbit'?cam.el<1.5:p.y>H,hideN=out&&p.z<0,hideS=out&&p.z>D,hideW=out&&p.x<0,hideE=out&&p.x>W;
   const shows=s=>!s||!((s==='N'&&hideN)||(s==='S'&&hideS)||(s==='W'&&hideW)||(s==='E'&&hideE));
   const mask=(hideN?1:0)|(hideS?2:0)|(hideW?4:0)|(hideE?8:0);
-  if(mask!==wallMask){wallMask=mask;shadowsChanged();proxies.forEach(m=>{if(m.userData.side)m.visible=shows(m.userData.side);});}
+  if(mask!==wallMask){wallMask=mask;shadowsChanged();proxies.forEach(m=>{if(m.userData.side)m.visible=shows(m.userData.side);});if(hook.sides)hook.sides(shows);}
   dressG.visible=!hideS;dressE.visible=!hideE;
   wallG.children.forEach(w=>{w.visible=shows(w.userData.side);});
   let shade=false;if(shadowsDirty){renderer.shadowMap.needsUpdate=true;shadowsDirty=false;shade=true;}
-  adapt(now);
-  if(!photo){photoMore=false;renderer.render(scene,camera);return;}
+  if(!photo){photoMore=false;renderer.setRenderTarget(null);renderer.render(scene,camera);return;}
   // the photo look averages still frames, so it is told about anything that changes the picture other than the camera
-  photo.glow=inside;
+  photo.glow=inside;{const f=photo.u.final,a=photo.u.ao,on=daylight&&inside;f.aoK.value=on?K.ao:.85;a.radius.value=on?K.aoR:.45;}
   photoMore=photo.render(asked||needsRender||shade||!!tween||mode==='fly'||kettle.left>0);
-  if(photo.drew!==1)lastFrame=0;   // only moving frames count: one that drew nothing, or refined the still picture, says nothing about speed
-  idleTick=photo.drew===0;
 }
-requestAnimationFrame(frame);
-// flat changes made from outside the panel (tests, the console) also redo the merge
-const api={};Object.keys(flat.api).forEach(k=>{const f=flat.api[k];api[k]=function(){const r=f.apply(flat.api,arguments);bakeDirty=true;shadowsChanged();return r;};});
-window.__apt={use,aimed,done,seat,THINGS,go,setStyle,cam,VIEWS,setReal,get real(){return realActive;},get photo(){return photo;},get mode(){return mode;},setTod,enterWalk,startTour,enterOrbit,tourSeek,walk,kd,scene,camera,get colliders(){return colliders;},buildColliders,renderer,
-  get proxies(){return proxies;},rebake,get pixelRatio(){return pixelRatio;},
-  invalidate,shadowsChanged};   // scripts that change cam, THINGS or the scene directly ask for a frame (and a shadow redraw) with these
-Object.assign(window.__apt,api);
+// the picture as it is now, finished, as a canvas of w by h (cut to shape round the middle). fine: how many still frames to average
+function shot(w,h,fine){const marks=overG.visible;overG.visible=false;if(photo)photo.fit();if(pieceKit.repaint(1e9)||relightWait)relightNow();if(colDirty)buildColliders();lightFinish();syncCeil();drawFrame(true);if(photo)for(let i=0;i<(fine||0)&&photoMore;i++)photoMore=photo.render(false);
+  const c=document.createElement('canvas'),s=renderer.domElement;c.width=w;c.height=h;const k=Math.max(w/s.width,h/s.height),sw=w/k,sh=h/k,g=c.getContext('2d');g.imageSmoothingQuality='high';
+  g.drawImage(s,(s.width-sw)/2,(s.height-sh)/2,sw,sh,0,0,w,h);photoMore=!!photo;overG.visible=marks;if(marks)invalidate();return c;}
+// a picture from somewhere else in the flat, without moving anyone
+function shotFrom(pose,w,h,fine){const keep={mode,inside,third:thirdK,pv:person&&person.group.visible,fov:camera.fov,near:camera.near,far:camera.far,p:camera.position.clone(),q:camera.quaternion.clone(),a:camera.aspect,o:overG.visible};
+  if(person)person.group.visible=false;overG.visible=false;mode='shot';inside=true;applyPose(Object.assign({y:1.55,fov:68},pose));const c=shot(w,h,fine);
+  mode=keep.mode;inside=keep.inside;if(person)person.group.visible=keep.pv;overG.visible=keep.o;camera.position.copy(keep.p);camera.quaternion.copy(keep.q);lens(keep.fov,keep.near,keep.far);syncCeil();invalidate();return c;}
+
+/* ---------- start ---------- */
+toLinear();
+todReady=true;prepInside();setReal();setPalette(PALS[0].key);buildColliders();ui();
+// flat changes made from outside (unit C's own options, tests, the console) also redo the merge
+const api={};Object.keys(flat.api).forEach(k=>{const f=flat.api[k];api[k]=function(){const r=f.apply(flat.api,arguments);changed();return r;};});
+window.Bair={on,emit,tr,esc:s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]),store,LANG,L,WORDS,FLAT,FLATKEY,QS,ASKED,LOWQ,calm,W,D,H,K,applyTod,
+  scene,camera,renderer,root,overG,LIVE,M,lin,kit:pieceKit,natives,api,canvas,stage,places:PLACES,placeAt,walls:()=>WALLS.filter(wallShown),rayWalls,hook,
+  // has the graphics card prepare a piece's materials before it is shown, under the lights of the flat
+  makePerson,ready(g){const s=Object.create(scene);s.traverse=f=>g.traverse(f);renderer.compile(s,camera);},
+  changed,shadowsChanged,invalidate,relight,patch(m){if(daylight)daylight.patch(m);},bare(v){if(!daylight)return;if(v){daylight.was=daylight.k;daylight.k=0;}else daylight.k=daylight.was;},plainMirror:false,dropMirrors,mirrors,blocked,buildColliders,get colliders(){if(colDirty)buildColliders();return colliders;},inPiece,
+  pick,onPlane,rayAt,project,shot,shotFrom,toast,screenAt,V,
+  seats(list){pieceSeats=list;if(seat.thing&&seat.thing.piece&&!list.includes(seat.thing)){const s=list.find(x=>x.piece===seat.thing.piece);if(s){seat.thing=seat.last=s;}else stand();}else if(seat.thing&&!seat.thing.when())stand();},
+  setPalette,get palette(){return palette;},get paint(){return paintHex;},
+  get view(){return viewName();},get plan(){return plan;},setView,goPlace,resetView,refit,standAt,zoom,walk,cam,get mode(){return mode;},get place(){return lastPlace;},
+  PAD,use,useThing,sitOn(piece){const s=pieceSeats.find(x=>x.piece===piece)||THINGS.find(x=>x.of&&'n:'+x.of===piece&&x.kind==='seat'&&x.when());if(s)useThing(s);return !!s;},
+  get tod(){return tod;},setTod,phaseName,fmtTime,
+  get sound(){return musicOn;},setSound,GOALS,done,
+  tour:{chapters:CHAP,seek:tourSeek}};
+window.__apt=Object.assign({THINGS,seat,aimed,use,kd,cam,walk,scene,camera,renderer,tourSeek,rebake,route,walkTo,setReal,get real(){return realActive;},get photo(){return photo;},get daylight(){return daylight;},get proxies(){return proxies;},
+  get person(){return person;},get pixelRatio(){return pixelRatio;},get third(){return third;},get auto(){return auto;},get pieceBoxes(){return pieceBoxes;},get tourT(){return realToFilm(tourR);},tourPose,T_END},api);
+resize();requestAnimationFrame(frame);
 })();
