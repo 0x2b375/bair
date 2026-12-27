@@ -1,4 +1,4 @@
-/* Buyant-Od, unit A, 57.38 m², furnished as the developer drew it.
+/* Buyant-Od, unit A, 57.38 m². The shell and what is fixed to it; the furniture is in buyant-od-a-looks.js.
    Wall positions are scaled off the developer's floor plan (about 6.9 mm a pixel) until the room areas match, so they are estimates.
    Metres, x 0..w and z 0..d; the plan is turned half round so its windows face south (+z). */
 (window.FLATS=window.FLATS||{}).a={
@@ -6,12 +6,23 @@
   card:{
     wk:'Buyant-Od · unit A',
     wt:'57.38 m², three rooms',
-    wd:'Two bedrooms, an open kitchen with a dining table and a balcony, furnished as the developer drew it.',
+    wd:'Two bedrooms, an open kitchen with a dining table and a balcony.',
     wnote:'Sizes are estimated from the developer’s drawing, so measure on site before buying furniture.'
   },
   size:{w:9.32,d:9.11,h:2.6},
   center:[4.66,4.75],
-  start:{x:3.85,z:2.75,yaw:0,pit:-.04},
+  bounds:[-.2,-.2,9.52,9.4],                                     // the outline with the balcony: what the floor plan has to show
+  home:'living',                                                 // where a visit starts
+  // the rooms: rects are [x0,z0,x1,z1]; cam is where you stand when you go there, and which way you look
+  places:[
+    {key:'living',name:'Living room',area:'12.96 m²',rects:[[3.26,5,6.41,9.11]],cam:{x:5.35,z:5.25,yaw:-.45,pit:-.14}},
+    {key:'kitchen',name:'Kitchen',area:'10.11 m²',rects:[[0,4.73,3.26,7.93]],cam:{x:3.1,z:5.75,yaw:-1.05,pit:-.14}},
+    {key:'bedroom',name:'Bedroom',area:'11.52 m²',rects:[[6.51,5,9.32,9.11]],cam:{x:6.95,z:5.65,yaw:.62,pit:-.14}},
+    {key:'second',name:'Second bedroom',area:'9.40 m²',rects:[[5.72,2.29,9.32,4.9]],cam:{x:5.95,z:3.3,yaw:1.28,pit:-.14}},
+    {key:'hall',name:'Hall',area:'6.56 m²',rects:[[3.26,2.29,5.61,5]],cam:{x:5.2,z:2.95,yaw:-.42,pit:-.12}},
+    {key:'bathroom',name:'Bathroom',area:'4.13 m²',rects:[[4.7,0,6.7,2.09]],cam:{x:5.1,z:1.8,yaw:2.75,pit:-.36}},
+    {key:'balcony',name:'Balcony',area:'1.00 m² counted',rects:[[0,8.31,2.84,9.36]],cam:{x:2.62,z:8.62,yaw:-1.2,pit:-.25},out:true}
+  ],
   rooms:['hall','kitchen','living room','bedroom','second bedroom','bathroom'],
   lamps:[[4.4,3.6],[1.6,6.4],[4.8,7.2],[7.9,7.1],[7.5,3.6],[5.7,1.1]],
   ceilingDiscs:[[4.4,3.6,0],[1.6,6.4,1],[4.8,6.4,2],[4.8,8.2,2],[7.9,7.1,3],[7.5,3.6,4],[5.7,1.1,5]],
@@ -21,7 +32,7 @@
   },
   tour:{
     keys:[
-      [0,3.85,1.55,2.6,4.0,1.2,5.5],[3,4.1,1.55,3.5,3.0,1.1,3.2],[5.5,4.25,1.55,4.9,2.0,1.0,6.2],[8,3.7,1.55,5.7,1.0,.9,6.4],
+      [0,3.85,1.55,2.6,4.0,1.2,5.5],[3,4.1,1.55,3.5,3.0,1.1,3.2,3.55,1.0,5.6],[5.5,4.25,1.55,4.9,2.0,1.0,6.2],[8,3.7,1.55,5.7,1.0,.9,6.4],
       [11,2.9,1.55,5.65,.3,1.0,6.6],[14,2.95,1.55,5.65,1.4,.7,7.2],[17,3.7,1.55,5.7,5.4,1.0,8.0],[20,4.55,1.55,6.2,6.4,1.1,8.0],
       [23,4.55,1.55,7.0,3.5,.7,8.4],[26,5.0,1.55,5.65,7.0,1.1,5.6],[28.5,6.45,1.55,5.62,8.5,.9,6.8],[30.5,6.9,1.55,5.9,9.0,.7,7.6],
       [33,6.85,1.55,6.3,8.2,1.0,8.8],[35.5,6.7,1.55,5.65,5.2,1.1,5.3],[37,5.5,1.55,5.4,5.0,1.2,3.6],[39,4.95,1.55,4.35,7.0,1.0,4.25],
@@ -31,30 +42,20 @@
     pauses:[[11,3],[20,3.2],[30.5,3.2],[43,3.2],[54.5,3.2]],
     chapters:[
       {f:0,name:'Hall',area:'6.56 m²',txt:'The sliding-door closet is on one side, the second bedroom and bathroom on the other.'},
-      {f:5.5,name:'Kitchen',area:'10.11 m²',txt:'An L-shaped counter with a washer under it, and a dining table for six by the balcony door.'},
-      {f:17,name:'Living room',area:'12.96 m²',txt:'The kitchen opens straight into it. The sofa faces a wall-mounted TV.'},
-      {f:26,name:'Bedroom',area:'11.52 m²',txt:'A double bed under a wall of frames, with a long chest of drawers opposite the window.'},
-      {f:39,name:'Second bedroom',area:'9.40 m²',txt:'A second double bed, a chest of drawers by the door and a window on the side wall.'},
+      {f:5.5,name:'Kitchen',area:'10.11 m²',txt:'An L-shaped counter with a washer under it, and a dining table for six by the balcony door.',any:'An L-shaped counter with a washer under it, and a door to the balcony.'},
+      {f:17,name:'Living room',area:'12.96 m²',txt:'The kitchen opens straight into it. The sofa faces the TV.',any:'The kitchen opens straight into it, and the wide window faces south.'},
+      {f:26,name:'Bedroom',area:'11.52 m²',txt:'A double bed under a wall of frames, with a long chest of drawers opposite the window.',any:'The larger bedroom, with a wide window on the south side.'},
+      {f:39,name:'Second bedroom',area:'9.40 m²',txt:'A second double bed, a chest of drawers by the door and a window on the side wall.',any:'The smaller bedroom, with its window on the side wall.'},
       {f:50,name:'Bathroom',area:'4.13 m²',txt:'A full bath, basin and toilet.'}
     ]
   },
 panel:`
   <header>
     <h1>Buyant-Od, unit A <span>57.38 m²</span></h1>
-    <p class="sub">Three rooms, furnished as the developer drew it.</p>
+    <p class="sub">Three rooms.</p>
+    <p class="sub asbuilt">Furnished as the developer drew it.</p>
     <p class="sub"><a href="?flat=c">See unit C, 40.52 m²</a></p>
   </header>
-
-  <section>
-    <h2>View</h2>
-    <div class="row" id="views">
-      <button data-v="over">Overview</button>
-      <button data-v="top">Top</button>
-    </div>
-    <div class="row" style="margin-top:8px">
-      <button id="bLabels" aria-pressed="true">Room labels</button>
-    </div>
-  </section>
 
   <section>
     <h2>Rooms</h2>
@@ -80,40 +81,29 @@ panel:`
     card:{
       wk:'Буянт-Од · А төрөл',
       wt:'57.38 м², гурван өрөө',
-      wd:'Хоёр унтлагын өрөө, хоолны ширээ, тагттай нээлттэй гал тогоо. Барилгын компанийн зураг дээрх шиг тавилгатай.',
+      wd:'Хоёр унтлагын өрөө, хоолны ширээ, тагттай нээлттэй гал тогоо.',
       wnote:'Хэмжээг барилгын компанийн зургаас ойролцоогоор тооцсон тул тавилга авахаасаа өмнө газар дээр нь хэмжээрэй.'
     },
     rooms:['Коридорын','Гал тогооны','Зочны өрөөний','Унтлагын өрөөний','2-р унтлагын өрөөний','Угаалгын өрөөний'],
     chapters:[
-      {name:'Коридор',txt:'Нэг талд нь гүйдэг хаалгатай хувцасны шүүгээ, нөгөө талд нь унтлагын өрөө 2 болон угаалгын өрөө.'},
-      {name:'Гал тогоо',txt:'Г хэлбэрийн тавцан, доор нь угаалгын машин. Тагтны хаалганы дэргэд зургаан хүний хоолны ширээ.'},
-      {name:'Зочны өрөө',txt:'Гал тогооноос шууд орно. Буйдан ханан дээрх зурагтын яг өөдөөс харсан.'},
-      {name:'Унтлагын өрөө',txt:'Жаазтай зургуудын доор хоёр хүний ор, цонхны эсрэг талд шургуулгатай урт шүүгээ.'},
-      {name:'Унтлагын өрөө 2',txt:'Энд бас хоёр хүний ор, хаалганы дэргэд шургуулгатай шүүгээ, хажуу хананд цонх.'},
+      {name:'Коридор',txt:'Нэг талд нь гүйдэг хаалгатай хувцасны шүүгээ, нөгөө талд нь 2-р унтлагын өрөө, угаалгын өрөө бий.'},
+      {name:'Гал тогоо',txt:'Г хэлбэрийн тавцан, доор нь угаалгын машин. Тагтны хаалганы дэргэд зургаан хүний хоолны ширээ.',any:'Г хэлбэрийн тавцан, доор нь угаалгын машин. Тагт руу гарах хаалгатай.'},
+      {name:'Зочны өрөө',txt:'Гал тогооноос шууд орно. Буйдан зурагтын яг өөдөөс харсан.',any:'Гал тогооноос шууд орно. Өргөн цонх нь урагшаа харсан.'},
+      {name:'Унтлагын өрөө',txt:'Жаазтай зургуудын доор хоёр хүний ор, цонхны эсрэг талд шургуулгатай урт шүүгээ.',any:'Хоёр унтлагын өрөөний том нь. Урд талдаа өргөн цонхтой.'},
+      {name:'Унтлагын өрөө 2',txt:'Энд бас хоёр хүний ор, хаалганы дэргэд шургуулгатай шүүгээ, хажуу хананд цонх.',any:'Хоёр унтлагын өрөөний бага нь. Цонх нь хажуу хананд.'},
       {name:'Угаалгын өрөө',txt:'Ванн, угаалтуур, суултуур.'}
     ],
     words:{
       'Living room':'Зочны өрөө','Kitchen':'Гал тогоо','Bedroom':'Унтлагын өрөө','Second bedroom':'Унтлагын өрөө 2',
-      'Bathroom':'Угаалгын өрөө','Hall':'Коридор','Closet':'Хувцасны шүүгээ','Balcony':'Тагт','1.00 m² counted':'1.00 м² (тооцсон)',
-      'Turn on the TV':'Зурагт асаах','Turn off the TV':'Зурагт унтраах','Flush':'Ус татах','Sit at the table':'Ширээнд суух'
+      'Bathroom':'Угаалгын өрөө','Hall':'Коридор','Balcony':'Тагт','1.00 m² counted':'1.00 м²-аар тооцсон','Flush':'Ус татах'
     },
     panel:`
   <header>
-    <h1>Буянт-Од, А төрөл <span>57.38 м²</span></h1>
-    <p class="sub">Гурван өрөө, барилгын компанийн зураг дээрх шиг тавилгатай.</p>
+    <h1>Буянт-Од, А&nbsp;төрөл <span>57.38 м²</span></h1>
+    <p class="sub">Гурван өрөө.</p>
+    <p class="sub asbuilt">Барилгын компанийн зураг дээрх шиг тавилгатай.</p>
     <p class="sub"><a href="?flat=c">С төрлийг үзэх, 40.52 м² (англиар)</a></p>
   </header>
-
-  <section>
-    <h2>Харах</h2>
-    <div class="row" id="views">
-      <button data-v="over">Ерөнхий</button>
-      <button data-v="top">Дээрээс</button>
-    </div>
-    <div class="row" style="margin-top:8px">
-      <button id="bLabels" aria-pressed="true">Өрөөний нэр</button>
-    </div>
-  </section>
 
   <section>
     <h2>Өрөөнүүд</h2>
@@ -133,10 +123,10 @@ panel:`
 `
   }},
   build(kit){
-const {M,mat,canvasTex,root,box,cyl,plant,wc,fit,plate,label,curtain,rod,bowl}=kit;
+const {M,root,box,cyl,wc,fit,plate,curtain,rod}=kit;
 const {w:W,d:D,h:H}=this.size,F=window.FURNITURE(kit);
 const north=Math.PI,east=Math.PI/2,west=-Math.PI/2,always=()=>true;
-M.curtain.color.set('#b08a68');M.bathTile.color.set('#8d939c');
+M.bathTile.color.set('#8d939c');
 
 /* ---------- floors ---------- */
 [[3.26,2.29,5.61,5,'floor'],[3.38,2.14,4.33,2.29,'floor'],[3.26,5,6.41,D,'floor'],[6.41,5,W,D,'floor'],[5.61,2.29,W,5,'floor'],
@@ -199,46 +189,20 @@ const bedDoor=F.leaf(6.43,5.18,-north,.84),secondDoor=F.leaf(5.7,4.71,0,.83),bat
 
 /* ---------- kitchen ---------- */
 F.counter(0,6.255,east,1.81);F.counter(1.23,4.73,0,2.46);
+box(0,4.73,.012,5.35,.9,1.45,'kSplash');box(2.46,4.73,3.055,4.742,.9,1.45,'kSplash');   // the tiles run on into the corner and over the washer
 F.washer(2.755,4.73,0);F.fridge(0,7.5,east);F.hob(0,6.7,east);F.sink(1.4,4.73,0);
 F.cupboard(.65,4.73,0,1.3,'slab');F.shelves(1.75,4.73,0,.85);F.cupboard(2.6,4.73,0,.85,'kBlack');F.cupboard(0,5.73,east,.75,'slab');
 box(0,6.41,.4,6.99,1.6,1.72,'metal');box(0,6.55,.22,6.85,1.72,H,'metal');               // hood
 F.kettle(.3,.9,5.75);
 box(.45,4.86,.75,5.2,.9,.918,'kWalnut');cyl(2.15,4.95,.052,.9,1.08,'glass');cyl(2.15,4.95,.046,.9,1.02,'kOak');cyl(2.15,4.95,.055,1.08,1.105,'walnutDark');
-const dining=F.diningSet(1.85,6.6,0,1.5,.85);
-bowl(1.85,.8,6.6,.13,'#e9e7e2',root);
-
 /* ---------- living room ---------- */
-box(3.95,6.4,6,8.75,0,.01,'rugDark').castShadow=false;box(4.2,7.7,5.4,8.75,.01,.012,'rug').castShadow=false;
-const sofa=F.sofa(3.29,7.54,east,2.5);
-F.coffeeTable(5.1,7.55,east,1.3,.65);
-const tv=F.tvUnit(6.41,7.78,west,2.2);
-plant(6.2,6.45,.55);
 const livingCurtains=[curtain(3.62,3.98,D-.07),curtain(5.56,5.92,D-.07)];rod(3.56,5.98,D-.07);
 box(4.15,D-.12,5.4,D-.02,.1,.42,'white');                                               // radiator
 
 /* ---------- bedroom ---------- */
-const bed=F.bed(W,7.54,west,1.8,2.15);
-F.nightstand(W,8.74,west);F.nightstand(W,6.34,west);
-F.dresser(8.25,5,0,1.9,.85,'white');
-F.vase(7.45,.85,5.2,.45,'black');F.vase(9.05,.85,5.2,.45,'black');[8.05,8.25,8.45].forEach(x=>F.vase(x,.85,5.2,.2,'metal'));
 const bedCurtains=[curtain(6.88,7.24,D-.07),curtain(8.6,8.96,D-.07)];rod(6.82,9.02,D-.07);
 box(7.3,D-.12,8.55,D-.02,.15,.62,'white');
-// black and white prints over the headboard
-const print=(name,draw)=>mat(name,{map:canvasTex(256,320,g=>{g.fillStyle='#e9e7e2';g.fillRect(0,0,256,320);g.strokeStyle=g.fillStyle='#22242a';draw(g);}),roughness:.7});
-print('artRings',g=>{g.lineWidth=9;for(let r=20;r<150;r+=24){g.beginPath();g.arc(128,190,r,0,Math.PI*2);g.stroke();}});
-print('artHills',g=>{[[240,60],[200,110],[150,80]].forEach((h,i)=>{g.globalAlpha=.4+i*.3;g.beginPath();g.moveTo(0,320);g.lineTo(60+i*50,h[0]-h[1]);g.lineTo(256,h[0]);g.lineTo(256,320);g.fill();});});
-print('artLines',g=>{g.lineWidth=7;for(let x=30;x<240;x+=22){g.beginPath();g.moveTo(x,40);g.bezierCurveTo(x+40,120,x-40,200,x,280);g.stroke();}});
-print('artBlocks',g=>{[[30,40,110,150],[150,70,76,90],[60,200,166,80]].forEach(r=>g.fillRect(r[0],r[1],r[2],r[3]));});
-[[7,1.32,.3,.38,'artRings'],[7.36,1.4,.34,.46,'artHills'],[7.76,1.48,.34,.34,'artLines'],[8.12,1.3,.3,.4,'artBlocks'],
- [7.2,1.92,.3,.3,'artBlocks'],[7.62,1.9,.36,.4,'artHills'],[8.08,1.8,.28,.36,'artRings']].forEach(p=>F.picture(W,p[1],p[0],west,p[2],p[3],p[4]));
-
 /* ---------- second bedroom ---------- */
-const secondBed=F.bed(7.97,4.9,north,1.5,2);
-F.nightstand(9,4.9,north);F.nightstand(6.92,4.9,north);
-F.dresser(5.72,3.03,east,1.45,1.1,'kOak');
-mat('artStripes',{map:canvasTex(256,192,g=>{g.fillStyle='#f1eee8';g.fillRect(0,0,256,192);
-  ['#7a8c6e','#c46b4a','#3f5d8a','#d9a441','#8b6fb0','#4f8f95','#b85c5c'].forEach((c,i)=>{g.fillStyle=c;g.fillRect(24+i*30,30+(i*37)%40,22,120-(i*23)%50);});}),roughness:.7});
-F.picture(7.97,1.35,4.9,north,.8,.6,'artStripes');
 const secondCurtains=[curtain(2.9,3.22,W-.07,'E'),curtain(4.38,4.7,W-.07,'E')];rod(2.86,4.74,W-.07,'E');
 box(W-.1,3.3,W-.01,4.3,.15,.62,'white');
 
@@ -249,22 +213,15 @@ box(4.706,.9,4.86,1.5,1.2,1.9,'kOak');box(5.15,.85,5.85,1.3,0,.012,'throw').cast
 /* ---------- balcony ---------- */
 box(-.02,8.31,0,9.38,0,1.1,'glass',null,true);box(0,9.36,2.84,9.38,0,1.1,'glass',null,true);
 box(-.03,9.35,2.84,9.39,1.1,1.14,'metal');box(-.03,8.31,.01,9.38,1.1,1.14,'metal');
-F.eggChair(2.15,8.86,north);plant(.3,9.05,.6);plant(.72,9.1,.4);
-
-/* ---------- room labels ---------- */
-label('Living room','12.96 m²',4.8,7.4);label('Kitchen','10.11 m²',1.6,6.4);label('Bedroom','11.52 m²',7.9,7.2);
-label('Second bedroom','9.40 m²',7.5,3.5);label('Bathroom','4.13 m²',5.7,1.1);label('Hall','6.56 m²',4.4,3.6);
-label('Closet','1.70 m²',2.6,3.2,2.7);label('Balcony','1.00 m² counted',1.4,8.9,1.5);
 
 return {
   api:{},
   play(kit){
-    const {thing,points,water,swingDoor,lightSwitches,drapes,faucet,kettleAt,seatAt,SOUND}=kit;
+    const {thing,points,water,swingDoor,lightSwitches,drapes,faucet,kettleAt,SOUND}=kit;
 swingDoor(bedDoor,-north,-east,[5.59,6.55,5.16,6.04],[[5.9,1.1,5.2],[6.46,1.1,5.6]],[[6.44,1.1,5.6],[6.44,1.05,5.9]]);
 swingDoor(secondDoor,0,east,[5.6,6.53,3.86,4.73],[[6.15,1.1,4.71],[5.66,1.1,4.3]],[[5.69,1.1,4.3],[5.69,1.05,4]]);
 swingDoor(bathDoor,north*1.5,north,[4.81,5.55,2.12,2.99],[[5.53,1.1,2.65],[5.17,1.1,2.2]],[[5.17,1.1,2.25],[4.95,1.05,2.25]]);
 lightSwitches([[4.48,1.1,2.31],[2.65,1.1,7.91],[6.39,1.1,6.25],[6.53,1.1,6.25],[5.95,1.1,4.88],[4.66,1.1,2.31]]);
-thing('toggle',{goal:'screen',sound:'click',at:()=>points(tv.anchors),label:on=>on?'Turn on the TV':'Turn off the TV',apply:t=>{M.tv.emissiveIntensity=.95*(1-t);}});
 drapes(livingCurtains,3.62,5.92,[[3.8,1.3,9.02],[4.76,1.4,9.02],[5.74,1.3,9.02]]);
 drapes(bedCurtains,6.88,8.96,[[7.06,1.3,9.02],[7.92,1.4,9.02],[8.78,1.3,9.02]]);
 drapes(secondCurtains,2.9,4.7,[[9.22,1.3,3.06],[9.22,1.4,3.8],[9.22,1.3,4.54]],'z');
@@ -272,10 +229,6 @@ faucet([1.4,1.1,4.85],water(1.4,1.1,4.95,.91),always);
 faucet([6.6,1.02,1.1],water(6.5,1.06,1.1,.9),always);
 kettleAt(.3,.9,5.75);
 thing('once',{at:()=>points([[6.66,.84,1.72],[6.35,.45,1.72]]),label:()=>'Flush',run:()=>SOUND.flush()});
-seatAt('sofa','Sit on the sofa',sofa.anchors,sofa.pose,always);
-seatAt('bed','Lie on the bed',bed.anchors,bed.pose,always);
-seatAt('bed','Lie on the bed',secondBed.anchors,secondBed.pose,always);
-seatAt(null,'Sit at the table',dining.anchors,dining.pose,always);
   }
 };
   }
