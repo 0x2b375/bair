@@ -40,7 +40,8 @@ let roles=Object.assign({},DEFAULTS,env.palette);
 const colour=c=>new T.Color(c).convertSRGBToLinear();   // hex colours are what the eye sees; the renderer works in linear light
 
 /* ---------- textures: drawn once, in grey, and multiplied by the colour ---------- */
-function canvas(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
+// drawn by the processor, not the graphics card: daylight.js reads the average colour back, which would wait for the card
+function canvas(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d',{willReadFrequently:true}),w,h);
   const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;t.anisotropy=aniso;return t;}
 // f(u,v) in 0..1 gives a grey in 0..1; the texture covers w by h metres and repeats
 function field(px,mw,mh,f){const t=canvas(px,px,(g)=>{const im=g.createImageData(px,px),d=im.data;

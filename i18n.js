@@ -11,14 +11,36 @@ window.I18N={
     // numbers stay as they are; only the unit changes script
     fix:s=>s.replace(/m²/g,'м²'),
     words:{
-      'm':'м',
+      'm':'м','cm':'см',
+      // the tape measure
+      'Measure':'Хэмжих','Stop measuring':'Хэмжихээ болих','Clear':'Арилгах',
+      'Click the first point':'Эхний цэг дээр дарна уу','Tap the first point':'Эхний цэг дээр дарна уу',
+      'Click the second point':'Хоёр дахь цэг дээр дарна уу','Tap the second point':'Хоёр дахь цэг дээр дарна уу',
+      '{a} across, {u} up':'Хэвтээ зай {a}, өндрийн зөрүү {u}','Drag an end to move it':'Цэгийг чирж зөөж болно',
+      'Choose a wall, the floor or a piece of furniture':'Хана, шал эсвэл тавилга дээр дарна уу',
+      'Sizes are estimates. Measure on site before buying furniture.':'Хэмжээ ойролцоо. Тавилга авахаасаа өмнө газар дээр нь хэмжээрэй.',
+      'M, then click two points':'M, дараа нь хоёр цэг дээр дарах','The ruler, then tap two points':'Шугам, дараа нь хоёр цэг дээр дарах',
+      // the front page; the names of the rooms are here for it too
+      'bair: walk through flats in 3D':'bair: байраар 3D-ээр алхаарай',
+      'Walk through the flat before you buy it':'Байраа авахаасаа өмнө дотуур нь алхаж үзээрэй',
+      'Flats in Buyant-Od, Ulaanbaatar. Go from room to room in 3D, open the doors and change the furniture. It opens in the browser, on a phone too.':'Буянт-Од дахь байрнуудын өрөө бүрээр 3D-ээр алхаж, хаалгыг нь онгойлгож, тавилгыг нь сольж үзээрэй. Хөтөч дээр шууд нээгдэнэ, утсаар ч болно.',
+      'The tour of this flat is in English.':'Энэ байрны 3D аялал англи хэлээр.',
+      'Sizes are estimated from the developer’s drawings, so measure on site before buying furniture.':'Хэмжээг барилгын компанийн зургаас ойролцоогоор тооцсон тул тавилга авахаасаа өмнө газар дээр нь хэмжээрэй.',
+      'Living room':'Зочны өрөө','Kitchen':'Гал тогоо','Bedroom':'Унтлагын өрөө','Second bedroom':'Унтлагын өрөө 2',
+      'Bathroom':'Угаалгын өрөө','Hall':'Коридор','Balcony':'Тагт',
+      'All flats':'Бүх байр',
       // the page
       '3D view of the flat':'Байрны 3D харагдац',
       'This 3D view needs WebGL, which this browser has turned off.':'3D харагдацад WebGL хэрэгтэй боловч энэ хөтөч дээр унтраалттай байна.',
       'The 3D library could not be loaded. Check your connection and reload the page.':'3D харагдацыг ачаалж чадсангүй. Интернэт холболтоо шалгаад хуудсаа дахин ачаална уу.',
       'Drag to look round. Tap the floor to walk.':'Чирж эргэн тойрноо харна. Шалан дээр дарж алхана.',
-      'Drag to look round. Click the floor to walk.':'Чирж эргэн тойрноо харна. Шалан дээр дарж алхана.',
+      'Click the view, then move the mouse to look round. W A S D walks, Esc frees the mouse.':'Дэлгэц дээр дараад хулганаа хөдөлгөж эргэн тойрноо харна. W A S D товчоор алхаж, Esc товчоор хулганаа чөлөөлнө.',
       'Opening the flat':'Байрыг нээж байна',
+      // the loading screen
+      'Downloading the flat':'Байрыг ачаалж байна','Building the rooms':'Өрөөнүүдийг бүтээж байна','Bringing in the furniture':'Тавилгыг байрлуулж байна','Almost ready':'Бараг бэлэн боллоо',
+      'The connection is slow, so this takes longer than usual.':'Интернэт удаан байгаа тул ердийнхөөс удаж байна.','Nothing is arriving. Check your connection.':'Файл ирэхгүй байна. Интернэт холболтоо шалгана уу.',
+      'The flat could not be opened':'Байрыг нээж чадсангүй','Part of it did not arrive. Check your connection and try again.':'Зарим файл ирсэнгүй. Интернэт холболтоо шалгаад дахин оролдоно уу.',
+      'Something went wrong while it was being built. Try again.':'Байрыг бэлдэх явцад алдаа гарлаа. Дахин оролдоно уу.','Try again':'Дахин оролдох',
       // rooms and ways to look
       'Rooms':'Өрөөнүүд','Room':'Өрөө','All rooms':'Бүх өрөө','Go to a room':'Өрөө рүү очих','Walk there':'Алхаж очих','Step inside':'Дотогш орох',
       'View':'Харах байдал','First person':'Өөрийн нүдээр','Third person':'Ар талаас','Floor plan':'План зураг','Tour':'Аялал',
@@ -118,6 +140,7 @@ window.I18N={
       'First or third person':'Өөрийн нүдээр эсвэл ар талаас','Change a piece':'Эд зүйл өөрчлөх','Choose a piece, then move it':'Эд зүйл сонгож зөөх',
       'Move or turn the chosen piece':'Сонгосон эд зүйлийг зөөх, эргүүлэх','Remove the chosen piece':'Сонгосон эд зүйлийг хасах','Undo, redo':'Буцаах, дахин хийх','Go back':'Буцах',
       'W A S D, or click the floor':'W A S D эсвэл шалан дээр дарах','Left stick, or tap the floor':'Жойстик эсвэл шал дарах',
+      'Click, then move the mouse':'Дараад хулганаа хөдөлгөх','Free the mouse':'Хулганаа чөлөөлөх','Look round while redesigning':'Тохижуулж байхдаа эргэн тойрноо харах',
       'Drag':'Чирэх','Drag, or ← →':'Чирэх эсвэл ← →','Pinch':'Хоёр хуруугаар чимхэх','Wheel, or + −':'Хулганы дугуй эсвэл + −',
       'Tap it':'Дээр нь дарах','Click, then drag':'Дарж сонгоод чирэх','The button that appears':'Гарч ирэх товч',
       // things to try, and the prompts for them
@@ -136,3 +159,5 @@ window.I18N={
     }
   }
 };
+// the language of a first visit: Mongolian in Mongolia and in a browser set to Mongolian, English anywhere else
+window.FIRST_LANG=(function(){try{return (navigator.languages||[]).some(l=>/^mn\b/i.test(l))||/^Asia\/(Ulaanbaatar|Ulan_Bator|Hovd|Choibalsan)$/.test(Intl.DateTimeFormat().resolvedOptions().timeZone)?'mn':'en';}catch(e){return'en';}})();

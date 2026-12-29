@@ -32,7 +32,7 @@ function bin(k){const all=new Map(),scrap=new T.Group();
 /* ---------- washed linen: the creases that are too fine to model ---------- */
 // 0.9 m of cloth that repeats: `shade` multiplies the colour, `relief` is its bump map. Drawn once for all the bedding.
 let washed=null;const SPAN=.9;
-function creases(){if(washed)return washed;const N=256,big=(f)=>{const c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d'),im=g.createImageData(N,N),d=im.data;for(let i=0;i<N*N;i++){d[i*4]=d[i*4+1]=d[i*4+2]=f(i);d[i*4+3]=255;}g.putImageData(im,0,0);return c;};
+function creases(){if(washed)return washed;const N=256,big=(f)=>{const c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d',{willReadFrequently:true}),im=g.createImageData(N,N),d=im.data;for(let i=0;i<N*N;i++){d[i*4]=d[i*4+1]=d[i*4+2]=f(i);d[i*4+3]=255;}g.putImageData(im,0,0);return c;};
   const wrap=(a,n)=>((a%n)+n)%n,soft=(x,y,n,s)=>{const a=Math.floor(x),b=Math.floor(y),u=ease(x-a),v=ease(y-b),a0=wrap(a,n),a1=wrap(a+1,n),b0=wrap(b,n),b1=wrap(b+1,n);return mix(mix(hash(a0,b0,s),hash(a1,b0,s),u),mix(hash(a0,b1,s),hash(a1,b1,s),u),v)*2-1;};
   // noise stretched along a slant; it still repeats, because the lattice point is brought back into the first tile before it is hashed
   const skew=(u,v,a,b,c,d,wx,wy,s)=>{const D=a*c-b*d,f=(X,Y)=>{let U=(c*X-b*Y)/D,V=(a*Y-d*X)/D;U-=Math.floor(U+1e-6);V-=Math.floor(V+1e-6);return hash(Math.round(U*997),Math.round(V*997),s);},x=a*u+b*v+wx,y=c*v+d*u+wy,X=Math.floor(x),Y=Math.floor(y),p=ease(x-X),q=ease(y-Y);return mix(mix(f(X,Y),f(X+1,Y),p),mix(f(X,Y+1),f(X+1,Y+1),p),q)*2-1;};

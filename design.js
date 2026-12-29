@@ -347,7 +347,7 @@ const linkOf=()=>{const h=location.hash.match(/^#d=([\w-]+)[^\w-]*$/);return h&&
   linked=true;if(n){if(bare(n)!==bareOf(n.look))drafts[n.look]=n;else delete drafts[n.look];}if(drafts[cur.look]){aside=drafts[cur.look];delete drafts[cur.look];}})();
 // another link pasted into the same tab changes only the part after the #, and the page is not loaded again
 if(!window.BAIR_DESIGN)addEventListener('hashchange',()=>{const d=linkOf();if(!d){if(location.hash.slice(0,3)==='#d=')B.toast(tr('That link is not complete. Ask for it again.'));return;}linked=true;open(d);if(d.lost)B.toast(tr('{n} pieces in that link were not recognised and were left out.',{n:d.lost}));});
-last=JSON.stringify(cur);apply();B.buildColliders();warm();
+last=JSON.stringify(cur);apply();B.buildColliders();B.ready({traverse:f=>root.traverseVisible(f)});warm();
 
 B.design={get now(){return cur;},LOOKS,PIECES:P,find,defOf,sizeOf,roomOf,isNative,natives,
   items:room=>cur.items.filter(i=>!room||roomOf(i)===room),name:it=>tr(defOf(it).name),

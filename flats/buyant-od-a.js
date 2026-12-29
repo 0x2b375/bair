@@ -3,7 +3,11 @@
    Metres, x 0..w and z 0..d; the plan is turned half round so its windows face south (+z). */
 (window.FLATS=window.FLATS||{}).a={
   title:'Buyant-Od 57.38 m² Interior',
-  card:{
+  page:'buyant-od-a.html',                                       // its own address, with the words and the picture that a shared link shows
+  card:{                                                         // for the front page
+    name:'Unit A',
+    area:'57.38 m²',
+    go:'Walk through unit A',
     wk:'Buyant-Od · unit A',
     wt:'57.38 m², three rooms',
     wd:'Two bedrooms, an open kitchen with a dining table and a balcony.',
@@ -21,7 +25,7 @@
     {key:'second',name:'Second bedroom',area:'9.40 m²',rects:[[5.72,2.29,9.32,4.9]],cam:{x:5.95,z:3.3,yaw:1.28,pit:-.14}},
     {key:'hall',name:'Hall',area:'6.56 m²',rects:[[3.26,2.29,5.61,5]],cam:{x:5.2,z:2.95,yaw:-.42,pit:-.12}},
     {key:'bathroom',name:'Bathroom',area:'4.13 m²',rects:[[4.7,0,6.7,2.09]],cam:{x:5.1,z:1.8,yaw:2.75,pit:-.36}},
-    {key:'balcony',name:'Balcony',area:'1.00 m² counted',rects:[[0,8.31,2.84,9.36]],cam:{x:2.62,z:8.62,yaw:-1.2,pit:-.25},out:true}
+    {key:'balcony',name:'Balcony',area:'1.00 m² counted',rects:[[0,8.31,2.84,9.36]],cam:{x:1.85,z:8.45,yaw:-.95,pit:-.32},out:true}
   ],
   rooms:['hall','kitchen','living room','bedroom','second bedroom','bathroom'],
   lamps:[[4.4,3.6],[1.6,6.4],[4.8,7.2],[7.9,7.1],[7.5,3.6],[5.7,1.1]],
@@ -79,6 +83,8 @@ panel:`
   i18n:{mn:{
     title:'Буянт-Од, 57.38 м² орон сууц',
     card:{
+      name:'А төрөл',
+      go:'А төрлийг 3D-ээр үзэх',
       wk:'Буянт-Од · А төрөл',
       wt:'57.38 м², гурван өрөө',
       wd:'Хоёр унтлагын өрөө, хоолны ширээ, тагттай нээлттэй гал тогоо.',
@@ -102,7 +108,7 @@ panel:`
     <h1>Буянт-Од, А&nbsp;төрөл <span>57.38 м²</span></h1>
     <p class="sub">Гурван өрөө.</p>
     <p class="sub asbuilt">Барилгын компанийн зураг дээрх шиг тавилгатай.</p>
-    <p class="sub"><a href="?flat=c">С төрлийг үзэх, 40.52 м² (англиар)</a></p>
+    <p class="sub"><a href="?flat=c">С төрлийг үзэх, 40.52 м²</a></p>
   </header>
 
   <section>

@@ -6,14 +6,14 @@
 const QS=new URLSearchParams(location.search),FKEY=(window.BAIR_FLAT||QS.get('flat')||'c').toLowerCase(),FOUND=Object.prototype.hasOwnProperty.call(window.FLATS,FKEY);
 if(!FOUND)console.warn('No flat called "'+FKEY+'", showing unit C.');
 const FLATKEY=FOUND?FKEY:'c',FLAT=window.FLATS[FLATKEY],{w:W,d:D,h:H}=FLAT.size,[CX,CZ]=FLAT.center;
-// language: ?lang= first, then the one saved under localStorage 'bair.lang' (set here, or by any page that shares the key). A flat only switches if it has its own words in
-// that language (i18n.<lang> in its file), so a half-translated page never appears; unit C, for one, stays in English.
+// language: ?lang= first, then the one saved under localStorage 'bair.lang' (set here and on the front page), then FIRST_LANG of i18n.js. A flat only switches if it has its own words in
+// that language (i18n.<lang> in its file), so a half-translated page never appears.
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){}return null;};
 // Only languages that really exist count (own keys, as with ?flat=), so ?lang=constructor or a typo neither wins nor gets saved.
-// The visitor's choice is kept even on a flat that has to stay in English, so their way back and onward keeps it.
+// The visitor's choice is kept even on a flat that is in English only, so their way back and onward keeps it.
 const own=(o,k)=>!!o&&Object.prototype.hasOwnProperty.call(o,k),known=k=>k==='en'||own(window.I18N,k);
 const QL=(window.BAIR_LANG||QS.get('lang')||'').toLowerCase(),SL=(store('bair.lang')||'').toLowerCase();
-const ASKED=known(QL)?QL:known(SL)?SL:'en',PACK=own(window.I18N,ASKED)?window.I18N[ASKED]:null,LOC=own(FLAT.i18n,ASKED)?FLAT.i18n[ASKED]:null;
+const ASKED=known(QL)?QL:known(SL)?SL:window.FIRST_LANG||'en',PACK=own(window.I18N,ASKED)?window.I18N[ASKED]:null,LOC=own(FLAT.i18n,ASKED)?FLAT.i18n[ASKED]:null;
 const LANG=ASKED!=='en'&&PACK&&LOC?ASKED:'en',L=LANG==='en'?{}:LOC;
 if(QL&&QL===ASKED)store('bair.lang',ASKED);
 const WORDS=Object.assign({},PACK&&LANG!=='en'?PACK.words:{},L.words);
@@ -24,7 +24,7 @@ function tr(s,vars){if(typeof s!=='string')return s;
 document.documentElement.lang=LANG;
 document.title=L.title||FLAT.title;
 // the flat's own words go into the page before it is built: unit C's options look for their buttons in them
-document.getElementById('flatwords').innerHTML=L.panel||FLAT.panel;
+document.getElementById('flatwords').innerHTML=(L.panel||FLAT.panel)+(FLAT.parked||'');
 // what studio.js and design.js listen to: Bair.on('view',fn)
 const ears={};const on=(name,fn)=>{(ears[name]=ears[name]||[]).push(fn);},emit=(name,...a)=>(ears[name]||[]).forEach(f=>f(...a));
 // without a 3D view the controls would do nothing, so the message takes their place
@@ -39,6 +39,27 @@ const DPR=window.devicePixelRatio||1,LOWQ=!!(window.matchMedia&&matchMedia('(poi
 let renderer;
 const AA=!(LOWQ&&DPR>=1.5);
 try{renderer=new THREE.WebGLRenderer({canvas,antialias:AA});}catch(e){fail();return;}
+/* The graphics card makes a program for every kind of material: about twenty, on a first visit up to a third of a second each.
+   three.js asks about a program as soon as it has started it, and that question waits for the answer, so they were made one after
+   the other. prepare() puts the question off: the card works on all of them at once, while the flat is still being built.
+   prepared() asks it when they are done or, with now, before anything is drawn. (Written for r128, which the page asks for by number.) */
+const GL=renderer.getContext(),DONE=(GL.getExtension('KHR_parallel_shader_compile')||{}).COMPLETION_STATUS_KHR;let making=[];const unasked=new Set();
+function prepare(each){
+  const s=Object.create(scene),had=new Set(renderer.info.programs);s.traverse=each;
+  if(!DONE)return renderer.compile(s,camera);
+  s.traverse=f=>each(o=>{if(o.material)[].concat(o.material).forEach(m=>unasked.add(m));f(o);});
+  const check=renderer.debug.checkShaderErrors;renderer.debug.checkShaderErrors=false;GL.getProgramParameter=()=>0;
+  try{renderer.compile(s,camera);}finally{delete GL.getProgramParameter;renderer.debug.checkShaderErrors=check;}
+  renderer.info.programs.forEach(p=>{if(!had.has(p))making.push(p);});}
+function prepared(now){
+  making=making.filter(p=>p.program);   // without those that were thrown away meanwhile
+  if(!now&&!making.every(p=>GL.getProgramParameter(p.program,DONE)!==false))return false;
+  if(making.length){making.forEach(p=>{
+      if(!GL.getProgramParameter(p.program,GL.LINK_STATUS)&&!GL.isContextLost())console.error('Shader error in '+p.name,GL.getProgramInfoLog(p.program),(GL.getAttachedShaders(p.program)||[]).map(x=>GL.getShaderInfoLog(x)).join(''));
+      const u=p.getUniforms(),real=new u.constructor(GL,p.program);u.seq=real.seq;u.map=real.map;});
+    unasked.forEach(m=>{renderer.properties.get(m).currentProgram=undefined;m.needsUpdate=true;});}
+  making=[];unasked.clear();return true;}
+{const draw=renderer.render;renderer.render=function(s,c){if(making.length)prepared(true);draw.call(this,s,c);};}
 let pixelRatio=Math.min(DPR,LOWQ?1.5:2);renderer.setPixelRatio(pixelRatio);
 const ANISO=Math.min(LOWQ?2:8,renderer.capabilities.getMaxAnisotropy());
 // the shadow map is redrawn only when something that casts or receives a shadow changes (see shadowsChanged)
@@ -47,6 +68,7 @@ renderer.outputEncoding=THREE.sRGBEncoding;
 // After the GPU drops and restores the context, everything that was drawn into a GPU texture is gone: the shadow map, the
 // reflections and the light volume. Build them again and draw a frame. (Meshes and images re-upload by themselves.)
 canvas.addEventListener('webglcontextrestored',()=>{
+  making=[];unasked.clear();GL.getExtension('KHR_parallel_shader_compile');
   if(envRT){envRT=null;if(realActive){makeEnv();scene.environment=envRT.texture;}}
   if(photo)photo.reset();else if(realActive)makePhoto();   // one turned on while the context was gone starts now
   if(daylight&&daylight.reset)daylight.reset();
@@ -74,7 +96,7 @@ mat('metal',{color:'#b9bec6',roughness:.35,metalness:.6}); mat('plant',{color:'#
 mat('pot',{color:'#8d8478'}); mat('slab',{color:'#bfc3c8'});
 mat('glass',{color:'#bfe0ee',transparent:true,opacity:.22,roughness:.1,depthWrite:false});
 mat('trim',{color:'#d6d8dc',roughness:.55});
-function canvasTex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
+function canvasTex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d',{willReadFrequently:true}),w,h);
   const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t;}
 // pictures on the screens: a landscape on the TVs, a desktop with two windows on the monitors
 const tvPicture=canvasTex(512,288,g=>{
@@ -398,7 +420,7 @@ function lightLamps(){if(!daylight)return;const n=lights.night,c=K.lampD.map((v,
     .concat(ownLamps.map(l=>({x:l.x,y:l.y,z:l.z,color:K.ownC.map(v=>v*K.ownK*l.k*n),range:l.k<1?2.4:3.8,decay:1.7}))));}
 
 /* time of day */
-let tod=10;const todBase={hemi:.5,sun:1,dl:1};
+let tod=window.BAIR_TOD||10;const todBase={hemi:.5,sun:1,dl:1};
 const C_NIGHT=new THREE.Color('#0a0f1c'),C_DUSK=new THREE.Color('#e8b592'),C_DAY=new THREE.Color('#e4e2dc'),C_SUNLO=lin('#ff9a52'),C_SUNHI=lin('#fff1dc');
 const C_HEMI_D=lin('#ffffff'),C_HEMI_N=lin('#8fa0d4'),C_GR_D=lin('#b9ab97'),C_GR_N=lin('#2a2f45');
 const C_FILL_D=lin('#dfe8ff'),C_FILL_N=lin('#6f86d0');
@@ -509,14 +531,41 @@ const hook={};
 function pan(dx,dy){const k=cam.d*tanH(cam.fov)*2/Math.max(1,stage.clientHeight),r=new THREE.Vector3(Math.cos(cam.az),0,-Math.sin(cam.az)),f=new THREE.Vector3(Math.sin(cam.az),0,Math.cos(cam.az)),up=1/Math.max(.35,Math.sin(cam.el));
   cam.t.addScaledVector(r,-dx*k).addScaledVector(f,-dy*k*up);cam.t.x=Math.max(-2,Math.min(W+2,cam.t.x));cam.t.z=Math.max(-2,Math.min(D+3.25,cam.t.z));}
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
+/* Inside, a mouse looks round by itself, as in a game. A click on the view takes hold of it, and Esc, or anything that needs the
+   cursor, lets it go. A click then goes to what the dot points at. Fingers drag the view, and so does the mouse
+   while the flat is being redesigned or where the browser keeps its cursor. */
+let looking=false,asked=null,freed=-1e9,downAt=0;   // asked: the press that asked for the mouse; freed: when it was let go
+const LOOK=.0022,mayLook=()=>uiMode==='walk'&&!(hook.busy&&hook.busy());
+// where the dot is: in the middle, or beside the figure in third person, who would stand in front of it (studio.css draws it)
+const dot=()=>{const r=canvas.getBoundingClientRect();return{clientX:r.left+r.width*(third?.62:.5),clientY:r.top+r.height/2,button:0,pointerType:'mouse'};};
+function takeMouse(p){if(looking||asked||!canvas.requestPointerLock||!mayLook())return;asked=p||{};
+  // no: the press is an ordinary click after all, unless Esc was pressed just now, when a browser always says no
+  try{const q=canvas.requestPointerLock();if(q&&q.catch)q.catch(refused);}catch(e){refused();}}
+function refused(){const p=asked;asked=null;if(!p)return;p.spent=performance.now()-freed<1500;if(p.up&&!p.spent)clicked(p.up);}
+function freeMouse(){if(document.pointerLockElement===canvas)document.exitPointerLock();}
+document.addEventListener('pointerlockerror',refused);
+document.addEventListener('pointerlockchange',()=>{const on=document.pointerLockElement===canvas;if(on===looking)return;
+  looking=on;asked=null;press=null;downAt=0;ptrs.clear();pointer.on=false;if(hook.hover)hook.hover(null);document.body.classList.toggle('looking',on);
+  if(!on)freed=performance.now();else if(!mayLook())freeMouse();invalidate();});
+// a tap with a finger is followed by mouse events made up by the browser, which are not the mouse
+let byMouse=true;['pointerdown','pointermove'].forEach(n=>document.addEventListener(n,e=>{byMouse=e.pointerType==='mouse';},{capture:true,passive:true}));
+document.addEventListener('mousemove',e=>{if(!looking||!byMouse||mode!=='walk')return;
+  // now and then a browser reports one huge step
+  const lim=v=>Math.max(-300,Math.min(300,v||0)),dx=lim(e.movementX),dy=lim(e.movementY),k=LOOK*Math.min(1,zoomF);if(!dx&&!dy)return;
+  walk.yaw-=dx*k;walk.pit=Math.max(-1.2,Math.min(1.2,walk.pit-dy*k));turnTo=null;if(auto){auto.turn=false;auto.look=null;}invalidate();});
+document.addEventListener('mousedown',e=>{downAt=looking&&byMouse&&e.button===0?performance.now():0;});
+document.addEventListener('mouseup',e=>{if(!looking||e.button!==0||!downAt)return;const t=performance.now()-downAt;downAt=0;if(t<700){clicked(dot());if(auto)auto.turn=false;}});
 canvas.addEventListener('pointerdown',e=>{
+  if(looking&&e.pointerType==='mouse')return;
   if(document.activeElement&&document.activeElement!==document.body&&document.activeElement.blur)document.activeElement.blur();   // so the keys walk again
   try{canvas.setPointerCapture(e.pointerId);}catch(err){}
   ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY,b:e.button,s:e.shiftKey});tween=null;lastPinch=0;lastMid=null;
   if(ptrs.size===1)press={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now(),far:false,held:e.button===0&&mode!=='fly'&&!!hook.grab&&hook.grab(e)};
   else{if(press&&press.held&&press.far)hook.drop(true);press=null;}
+  // a click that only closes a menu does no more than that
+  if(hook.spent===e){if(press)press.spent=true;}else if(press&&!press.held&&e.pointerType==='mouse'&&e.button===0)takeMouse(press);
 });
-canvas.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(!p){if(e.pointerType==='mouse'){pointer.x=e.clientX;pointer.y=e.clientY;pointer.on=true;if(hook.hover)hook.hover(e);}return;}
+canvas.addEventListener('pointermove',e=>{if(looking&&e.pointerType==='mouse')return;const p=ptrs.get(e.pointerId);if(!p){if(e.pointerType==='mouse'){pointer.x=e.clientX;pointer.y=e.clientY;pointer.on=true;if(hook.hover)hook.hover(e);}return;}
   // a press that has hardly moved may still be a click
   if(press&&!press.far){if(Math.hypot(e.clientX-press.x,e.clientY-press.y)<(e.pointerType==='mouse'?4:9))return;press.far=true;if(!press.held)stopAuto();}
   if(press&&press.held){hook.drag(e);invalidate();return;}
@@ -529,8 +578,8 @@ canvas.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(!p){i
   if(p.b===2||p.s||plan==='2d')pan(dx,dy);else{cam.az-=dx*.006;cam.el=Math.max(.08,Math.min(1.555,cam.el+dy*.005));}});
 ['pointerup','pointercancel'].forEach(n=>canvas.addEventListener(n,e=>{
   if(!ptrs.delete(e.pointerId))return;lastPinch=0;const p=press;if(!p||p.id!==e.pointerId)return;press=null;
-  if(p.held&&p.far)hook.drop(n==='pointercancel');
-  else if(!p.far&&n==='pointerup'&&e.button===0&&performance.now()-p.t<700)clicked(e);}));
+  if(p.held)hook.drop(n==='pointercancel');
+  if(!p.far&&n==='pointerup'&&e.button===0&&performance.now()-p.t<700){if(asked===p)p.up=e;else if(!p.spent)clicked(e);}}));
 canvas.addEventListener('pointerleave',()=>{pointer.on=false;if(hook.hover)hook.hover(null);});
 canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(Math.max(-60,Math.min(60,e.deltaY))*(mode==='orbit'?.0016:.0012)));},{passive:false});
 const pointer={x:0,y:0,on:false};
@@ -543,7 +592,7 @@ function pick(e){const hits=rayAt(e).intersectObject(root,true);
     // from above, the walls that are cut away do not count either
     let item=null;for(let p=o;p&&p!==root;p=p.parent)if(p.userData.item){item=p.userData.item;break;}
     if(o.userData.mirror&&!item)continue;
-    return{point:h.point,item,object:o,floor:!item&&h.point.y<.03};}
+    return{point:h.point,face:h.face,item,object:o,floor:!item&&h.point.y<.03};}
   return null;}
 // where the ray meets a level plane
 function onPlane(e,y){const r=rayAt(e).ray;if(Math.abs(r.direction.y)<1e-6)return null;const t=((y||0)-r.origin.y)/r.direction.y;return t>0?r.at(t,new THREE.Vector3()):null;}
@@ -581,7 +630,7 @@ function prepInside(){if(inside)return;inside=true;setReal();}
 function restoreOutside(){if(!inside)return;inside=false;setReal();}
 
 /* ---------- walking ---------- */
-const START=(PLACES.find(p=>p.key===FLAT.home)||PLACES[0]).cam;
+const START=(PLACES.find(p=>p.key===QS.get('room'))||PLACES.find(p=>p.key===FLAT.home)||PLACES[0]).cam;   // ?room= from the front page, or the flat's usual start
 const walk={x:START.x,z:START.z,yaw:START.yaw,pit:START.pit};const kd={w:0,a:0,s:0,d:0,l:0,r:0,run:0};const joy={x:0,y:0};
 let colliders=[],colT=0,pieceBoxes=[];   // pieceBoxes: the pieces' footprints, which may stand at any angle (design.js fills them in)
 // outer walls are hidden only to show the rooms from outside, so they still count
@@ -796,7 +845,7 @@ function setSound(v){musicOn=!!v;
 // mode is what the camera is doing (walk, orbit, tour, fly); uiMode is where you are or are going (walk, orbit, tour)
 var mode='walk',uiMode='walk',todReady=false;
 const viewName=()=>uiMode==='walk'?(third?'third':'first'):uiMode==='orbit'?'plan':'tour';
-function ui(){stage.dataset.mode=document.body.dataset.mode=uiMode;document.body.dataset.view=viewName();document.body.dataset.plan=plan;emit('view',viewName());}
+function ui(){stage.dataset.mode=document.body.dataset.mode=uiMode;document.body.dataset.view=viewName();document.body.dataset.plan=plan;if(uiMode!=='walk')freeMouse();emit('view',viewName());}
 function stopTour(){musicStop();curCh=-1;tourPaused=false;pauseUI();}
 function calmKeys(){joy.x=joy.y=0;for(const k in kd)kd[k]=0;auto=null;turnTo=null;}
 function enterPlan(kind){
@@ -953,10 +1002,12 @@ const kettle={left:0,sound:null,at:null};
 const GOALS=[['door','Close a door'],['light','Flip a light switch'],['screen','Turn off a screen'],['curtain','Draw the curtains'],
   ['tap','Run a tap'],['kettle','Boil the kettle'],['sofa','Sit on the sofa'],['bed','Lie on the bed']];
 const done=new Set();
+// without what nothing in the present layout can fulfil, such as turning off a screen where there is none
+const goals=()=>GOALS.filter(([k])=>done.has(k)||!['screen','sofa','bed'].includes(k)||usable().some(t=>t.goal===k&&t.when()&&t.at().length));
 let toastTimer=0;
 function toast(text){const t=el$('toast');t.textContent=text;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),Math.max(2600,text.length*60));}
 function achieve(key){if(!key||done.has(key))return;done.add(key);SOUND.done();emit('goal',key);
-  if(done.size===GOALS.length)toast(tr('You have tried everything. Welcome home!'));}
+  if(goals().every(q=>done.has(q[0])))toast(tr('You have tried everything. Welcome home!'));}
 
 /* everything usable, in one table. toggle: flips and eases between two states. once: does something. seat: sit or lie down.
    of: the flat's own piece it belongs to, so it moves and goes away with that piece. */
@@ -1172,8 +1223,11 @@ function adapt(now){
     if(pixelRatio<prCap){prClimb={from:pixelRatio,at:moved};pixelRatio=Math.min(prCap,pixelRatio+.25);renderer.setPixelRatio(pixelRatio);resize();}
     else{photoClimbed={view,level:photoUp,at:moved};photo.heavier();}}}
   else slowFrames=fastFrames=0;}
+let live=false;
 function frame(now){
   requestAnimationFrame(frame);
+  // behind the loading screen nothing is drawn until everything stands and is ready; the light uses the time
+  if(!live){if(!window.Studio||!prepared()){if(daylight&&daylight.busy)daylight.step(25);return;}live=true;lightFinish();}
   // the gap after a frame that drew nothing is the screen's own pace: six gaps in a row that agree (within 10%) set it;
   // otherwise it is quick to learn a shorter one and slow to believe a longer one
   if(idleTick&&lastTick&&now-lastTick<100){const g=now-lastTick;vsyncN++;idleGaps.push(g);if(idleGaps.length>6)idleGaps.shift();
@@ -1230,17 +1284,17 @@ const api={};Object.keys(flat.api).forEach(k=>{const f=flat.api[k];api[k]=functi
 window.Bair={on,emit,tr,esc:s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]),store,LANG,L,WORDS,FLAT,FLATKEY,QS,ASKED,LOWQ,calm,W,D,H,K,applyTod,
   scene,camera,renderer,root,overG,LIVE,M,lin,kit:pieceKit,natives,api,canvas,stage,places:PLACES,placeAt,walls:()=>WALLS.filter(wallShown),rayWalls,hook,
   // has the graphics card prepare a piece's materials before it is shown, under the lights of the flat
-  makePerson,ready(g){const s=Object.create(scene);s.traverse=f=>g.traverse(f);renderer.compile(s,camera);},
+  makePerson,ready(g){prepare(f=>g.traverse(f));},
   changed,shadowsChanged,invalidate,relight,patch(m){if(daylight)daylight.patch(m);},bare(v){if(!daylight)return;if(v){daylight.was=daylight.k;daylight.k=0;}else daylight.k=daylight.was;},plainMirror:false,dropMirrors,mirrors,blocked,buildColliders,get colliders(){if(colDirty)buildColliders();return colliders;},inPiece,
   pick,onPlane,rayAt,project,shot,shotFrom,toast,screenAt,V,
   seats(list){pieceSeats=list;if(seat.thing&&seat.thing.piece&&!list.includes(seat.thing)){const s=list.find(x=>x.piece===seat.thing.piece);if(s){seat.thing=seat.last=s;}else stand();}else if(seat.thing&&!seat.thing.when())stand();},
   setPalette,get palette(){return palette;},get paint(){return paintHex;},
-  get view(){return viewName();},get plan(){return plan;},setView,goPlace,resetView,refit,standAt,zoom,walk,cam,get mode(){return mode;},get place(){return lastPlace;},
+  get view(){return viewName();},get plan(){return plan;},setView,goPlace,resetView,refit,standAt,zoom,walk,cam,takeMouse,freeMouse,get looking(){return looking;},get mode(){return mode;},get place(){return lastPlace;},
   PAD,use,useThing,sitOn(piece){const s=pieceSeats.find(x=>x.piece===piece)||THINGS.find(x=>x.of&&'n:'+x.of===piece&&x.kind==='seat'&&x.when());if(s)useThing(s);return !!s;},
   get tod(){return tod;},setTod,phaseName,fmtTime,
-  get sound(){return musicOn;},setSound,GOALS,done,
+  get sound(){return musicOn;},setSound,get GOALS(){return goals();},done,
   tour:{chapters:CHAP,seek:tourSeek}};
 window.__apt=Object.assign({THINGS,seat,aimed,use,kd,cam,walk,scene,camera,renderer,tourSeek,rebake,route,walkTo,setReal,get real(){return realActive;},get photo(){return photo;},get daylight(){return daylight;},get proxies(){return proxies;},
   get person(){return person;},get pixelRatio(){return pixelRatio;},get third(){return third;},get auto(){return auto;},get pieceBoxes(){return pieceBoxes;},get tourT(){return realToFilm(tourR);},tourPose,T_END},api);
-resize();requestAnimationFrame(frame);
+resize();prepare(f=>scene.traverseVisible(f));requestAnimationFrame(frame);
 })();

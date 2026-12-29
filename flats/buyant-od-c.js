@@ -2,7 +2,11 @@
    Metres, x 0..w runs west to east and z 0..d runs north to south. */
 (window.FLATS=window.FLATS||{}).c={
   title:'Buyant-Od 40.52 m² Interior',
-  card:{
+  page:'buyant-od-c.html',               // its own address, with the words and the picture that a shared link shows
+  card:{                                 // for the front page
+    name:'Unit C',
+    area:'40.52 m²',
+    go:'Walk through unit C',
     wk:'Buyant-Od · unit C',
     wt:'Your 40.52 m² home, before it is built',
     wd:'One bedroom, handover late 2027. Black and white, a two-monitor gaming desk, shelves for the figures and a long kitchen bar.',
@@ -17,7 +21,7 @@
     {key:'living',name:'Living room',area:'12.90 m²',rects:[[3,2.45,6,6.75]],cam:{x:5.55,z:2.75,yaw:-.62,pit:-.14}},
     {key:'bedroom',name:'Bedroom',area:'12.43 m²',rects:[[0,2.5,2.9,6.75]],cam:{x:2.5,z:2.85,yaw:-.52,pit:-.14}},
     {key:'kitchen',name:'Kitchen',area:'5.88 m²',rects:[[3.85,0,6,2.45]],cam:{x:4.3,z:3.12,yaw:2.62,pit:-.14}},
-    {key:'bathroom',name:'Bathroom',area:'4.35 m²',rects:[[0,0,1.9,2.4]],cam:{x:1.95,z:1.38,yaw:-1.95,pit:-.22}},
+    {key:'bathroom',name:'Bathroom',area:'4.35 m²',rects:[[0,0,1.9,2.4]],cam:{x:1.05,z:1.73,yaw:3.08,pit:-.32}},
     {key:'hall',name:'Hall',area:'3.37 m²',rects:[[2,0,3.75,2.45]],cam:{x:2.9,z:.4,yaw:0,pit:-.3}},
     {key:'balcony',name:'Balcony',area:'1.15 m² counted',rects:[[2.9,6.95,6.2,8.3]],cam:{x:3.95,z:6.42,yaw:0,pit:-.27},out:true}
   ],
@@ -55,24 +59,122 @@
   ]
   },
 
-panel:`
+  /* Mongolian, laid out as in flat A: rooms are in the genitive for the light switches, and words are the English text used below. */
+  i18n:{mn:{
+    title:'Буянт-Од, 40.52 м² орон сууц',
+    card:{
+      name:'С төрөл',
+      go:'С төрлийг 3D-ээр үзэх',
+      wk:'Буянт-Од · С төрөл',
+      wt:'40.52 м² байраа баригдахаас нь өмнө үзээрэй',
+      wd:'Нэг унтлагын өрөөтэй, 2027 оны сүүлээр ашиглалтад орно. Хар, цагаан өнгөөр тохижуулсан. Хоёр дэлгэцтэй компьютер тоглоомын ширээ, цуглуулгын тавиур, гал тогооны урт бартай.',
+      wnote:'Хэмжээг барилгын танилцуулга дахь зургаас ойролцоогоор тооцсон тул тавилга авахаасаа өмнө газар дээр нь хэмжээрэй.'
+    },
+    rooms:['Коридорын','Гал тогооны','Зочны өрөөний','Унтлагын өрөөний','Угаалгын өрөөний'],
+    chapters:[
+      {name:'Коридор',txt:'Орж ирмэгц бар, зочны өрөө эгц урд харагдах тул байр уужим санагдана.'},
+      {name:'Гал тогоо',txt:'Хөргөгчтэй хана хүртэл 2.1 м урт бар. Дээр нь угаалтуур, цорго, дагуу нь гурван сандал.'},
+      {name:'Зочны өрөө',txt:'Буйдан нь зүүн ханын дэргэдэх дугуйт суурьтай 55 инчийн зурагтын өөдөөс харсан. Захад нь эвхдэг ширээ бий. Зочин ирэхэд дэлгэвэл буйдантай ижил урттай болно.',any:'Гал тогоотой нийлсэн. Урд талдаа тагт руу гарах шилэн хаалгатай.'},
+      {name:'Унтлагын өрөө',txt:'Хувцасны шүүгээний оронд шургуулгатай ор тавьсан тул хоёр дэлгэцтэй ширээ, цуглуулгын тавиур багтана.',any:'Байрны цаад захад, нам гүм. Урд талдаа өргөн цонхтой.'},
+      {name:'Угаалгын өрөө',txt:'Буланд нуман хэлбэртэй, гүйдэг шилэн хаалгатай шүршүүр. Суултуурыг хаалганаас харагдахгүй газар байрлуулсан.'}
+    ],
+    words:{
+      'Two-seat sofa':'Хоёр хүний буйдан',
+      'Coffee table':'Журналын ширээ',
+      'White rug':'Цагаан хивс',
+      '55-inch TV on a rolling stand':'Дугуйт суурьтай 55 инчийн зурагт',
+      'Folding table':'Эвхдэг ширээ',
+      'Folded':'Эвхсэн',
+      'The folding table closed: a small cabinet about 80 × 50 cm with the chairs stored inside, on casters. It stands at the south end of the TV sofa, where the plant used to be. When guests come, roll it in front of the sofa and open it.':'Эвхэхэд 80 × 50 см орчим, дугуйтай жижиг шүүгээ болно. Сандлууд дотор нь багтана. Зурагтын өөдөөс харсан буйдангийн тагт талын захад, урьд нь ургамал байсан газар байрлана. Зочин ирэхэд буйдангийн урд түлхэж аваачаад дэлгэнэ.',
+      'Open, for five':'Дэлгэсэн, таван хүний',
+      'Opened to 2.1 × 0.8 m, the same length as the sofa, in the place of the coffee table. Three people sit on the sofa side, two more at the ends. The TV stand leaves about 35 cm on the east side, so no chairs fit there. Fold it away and the floor is free again. The coffee table is put away while it is open.':'Дэлгэхэд 2.1 × 0.8 м, буйдантай ижил урттай. Журналын ширээний оронд тавина. Буйдан талд нь гурав, хоёр үзүүрт нь нэг нэг хүн сууна. Зүүн талд нь зурагтын суурь хүртэл 35 см орчим зай үлдэх тул сандал багтахгүй. Буцааж эвхвэл шал чөлөөтэй болно. Дэлгэсэн үед журналын ширээг хурааж тавина.',
+      'Pouf':'Пуфик',
+      'Storage bed':'Шургуулгатай ор',
+      'Gaming desk':'Компьютер тоглоомын ширээ',
+      'Gaming chair':'Компьютерын сандал',
+      'Figure shelves':'Цуглуулгын тавиур',
+      'Corner by the window':'Цонхны дэргэдэх булан',
+      'A second seat beside the desk. It moves anywhere, so the corner is still free floor when you want it.':'Ширээний дэргэдэх нэмэлт суудал. Хааш нь ч зөөж болох тул хүссэн үедээ буланг чөлөөтэй болгоно.',
+      'Empty':'Хоосон',
+      'Nothing. The most open floor, and room for guests to stand.':'Энд юу ч тавихгүй. Шал хамгийн чөлөөтэй, зочид зогсох зайтай.',
+      'Figure cabinet':'Цуглуулгын шүүгээ',
+      'Tall lit glass cabinet. It is next to the window, so add UV film or keep blinds down to protect the paint.':'Гэрэлтүүлэгтэй, өндөр шилэн шүүгээ. Цонхны дэргэд байрлах тул цуглуулгынхаа будгийг хамгаалж, цонхонд UV хальс наагаарай, эсвэл хөшгөө татаж байгаарай.',
+      'Console corner':'Консол тоглоомын булан',
+      'Small wall TV with a bean bag in front, for console or handheld play away from the desk.':'Ханын жижиг зурагт, өмнө нь уутан сандал. Ширээнээсээ өөр газар сууж, суурин эсвэл зөөврийн консолоор тоглоход тохиромжтой.',
+      'Exercise':'Дасгалын булан',
+      'Fold-away mat in front of the mirror, with dumbbells in the corner.':'Толины өмнө эвхдэг дэвсгэр, буланд нь гантель.',
+      'Big plant':'Том ургамал',
+      'One large floor plant in the best light in the room.':'Өрөөний хамгийн гэрэлтэй газар шалан дээр тавих нэг том ургамал.',
+      'Corner bench':'Булангийн вандан сандал',
+      'A short storage bench in the corner, beside the radiator and never in front of it. About 70 cm wide: one seat and a little storage.':'Дотроо юм хадгалдаг, богино вандан сандал. Буланд, радиаторын хажууд тавина, харин урд нь тавьж болохгүй. Өргөн нь 70 см орчим: нэг хүний суудал, бага зэрэг хадгалах зайтай.',
+      '3D printer':'3D принтер',
+      'A sturdy 53 × 57 cm table with an enclosed printer and a filament shelf on the wall. Print PLA only in a room you sleep in, use the enclosure, and keep it away from the head of the bed: long prints are audible and need a steady surface.':'53 × 57 см бат бөх ширээ, дээр нь битүү хайрцагтай принтер, хананд нь хэвлэх материалын тавиур. Унтдаг өрөөндөө зөвхөн PLA материалаар хэвлэж, хайрцгийг нь хааж, орны толгой талаас хол байлгаарай. Олон цагаар хэвлэхэд чимээ нь сонсогдоно, бас тогтвортой ширээ хэрэгтэй.',
+      'Sim racing':'Уралдааны симулятор',
+      'A fold-away wheel stand with pedals against the west wall and a monitor on the wall in front. Your gaming chair rolls over from the desk. A full cockpit needs about 0.6 × 1.5 m plus a screen, which would use up the open floor, so a stand that folds away is the realistic version.':'Баруун ханын дэргэд жолоо, дөрөөний эвхдэг суурь, яг урд нь хананд дэлгэц. Компьютерын сандлаа ширээнээсээ түлхээд авчирна. Бүтэн кабинд 0.6 × 1.5 м орчим зай, бас дэлгэц хэрэгтэй тул шалны сул зай үлдэхгүй. Тиймээс эвхдэг суурь нь илүү тохиромжтой.',
+      'Mirror and hooks':'Толь, өлгүүр',
+      'Sun print':'Нартай зураг',
+      'Blocks print':'Дөрвөлжинтэй зураг',
+      'Arches print':'Нуман хаалгатай зураг',
+      'Balcony chair':'Тагтны сандал',
+      'Balcony table':'Тагтны ширээ',
+      'Balcony plant':'Тагтны ургамал',
+      'Wake the computer':'Компьютер асаах',
+      'Sleep the computer':'Компьютер унтраах',
+      'Flush':'Ус татах',
+      'Sit at the bar':'Барын сандалд суух',
+      '1.15 m² counted':'1.15 м²-аар тооцсон',
+      'Night setup':'Шөнийн',
+      'Sit at the desk':'Ширээнд суух'
+    },
+    panel:`
   <header>
-    <h1>Buyant-Od, unit C <span>40.52 m²</span></h1>
-    <p class="sub">One-bedroom layout for one person, with room for a partner and friends.</p>
-    <p class="sub"><a href="?flat=a">See flat A, 57.38 m²</a></p>
+    <h1>Буянт-Од, С&nbsp;төрөл <span>40.52 м²</span></h1>
+    <p class="sub">Нэг хүнд зориулсан, нэг унтлагын өрөөтэй тохижилт. Хосоороо байх, найзуудаа урих зай бий.</p>
+    <p class="sub"><a href="?flat=a">А төрлийг үзэх, 57.38 м²</a></p>
   </header>
 
   <section>
-    <h2>Your plan</h2>
+    <h2>Таны тохижилт</h2>
     <ul>
-      <li class="asbuilt"><b>Bedroom.</b> Storage bed with drawers, no wardrobe. Clothes go under the bed.</li>
-      <li><b>Kitchen.</b> Open to the hall and living room, with a long bar running to the fridge, black cabinets and oak.</li>
-      <li class="asbuilt"><b>Living room.</b> One sofa facing a 55 inch TV on a rolling stand against the east wall. The folding table waits, folded, at the sofa's south end.</li>
-      <li><b>Bathroom.</b> Corner shower with a quarter-round sliding door.</li>
-      <li class="asbuilt"><b>Look.</b> Black and white, full-height walls.</li>
+      <li class="asbuilt"><b>Унтлагын өрөө.</b> Шургуулгатай ортой, хувцасны шүүгээгүй. Хувцсаа орны доорх шургуулгад хийнэ.</li>
+      <li><b>Гал тогоо.</b> Коридор, зочны өрөөтэй нийлсэн. Хөргөгч хүртэл урт бартай, хар шүүгээг царс модтой хослуулсан.</li>
+      <li class="asbuilt"><b>Зочны өрөө.</b> Буйдан нь зүүн ханын дэргэдэх дугуйт суурьтай 55 инчийн зурагтын өөдөөс харсан. Эвхдэг ширээ буйдангийн тагт талын захад эвхээстэй байна.</li>
+      <li><b>Угаалгын өрөө.</b> Буланд нуман хэлбэртэй, гүйдэг хаалгатай шүршүүр.</li>
+      <li class="asbuilt"><b>Өнгө төрх.</b> Хар, цагаан өнгөтэй, хана нь тааз хүртэл бүтэн.</li>
     </ul>
   </section>
 
+  <section>
+    <h2>Зайг хэрхэн хэмнэсэн</h2>
+    <ul>
+      <li class="asbuilt"><b>Унтлагын өрөөнд хувцасны шүүгээ байхгүй.</b> Орны шургуулга, коридорын хувцасны шүүгээ түүнийг орлоно.</li>
+      <li class="asbuilt"><b>Ширээ, ор тус тусын зайтай.</b> 27 инчийн хоёр дэлгэцтэй, 150 × 68 см компьютер тоглоомын ширээ орноос хөндий байрлана.</li>
+      <li class="asbuilt"><b>Цуглуулга шалан дээр биш, хананд.</b> Тавиур нь ширээний дээд талд, тагтны нарнаас хол. Зочны өрөөнд цуглуулгын шүүгээ байхгүй тул зурагтын хажуугийн хана чөлөөтэй.</li>
+      <li><b>Хоолны ширээний оронд бар.</b> Барын сандлыг доогуур нь бүрэн шургуулна. <span class="asbuilt">Зочин ирэхэд эвхдэг ширээг дэлгэнэ.</span></li>
+      <li class="asbuilt"><b>Дугуйт суурьтай зурагт.</b> 55 инчийн зурагтын өргөн ердөө 122 см орчим. Дугуйт суурийг нь хажуу тийш түлхэж, эргүүлж болно.</li>
+      <li><b>Ванны оронд шүршүүр.</b> Угаалгын өрөөний хана хэвээрээ, харин дотор нь ашиглах зай илүү.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Өрөөнүүд</h2>
+    <table>
+      <tr><td>Зочны өрөө</td><td>12.90 м²</td></tr>
+      <tr><td>Унтлагын өрөө</td><td>12.43 м²</td></tr>
+      <tr><td>Гал тогоо</td><td>5.88 м²</td></tr>
+      <tr><td>Угаалгын өрөө</td><td>4.35 м²</td></tr>
+      <tr><td>Коридор</td><td>3.37 м²</td></tr>
+      <tr><td>Тагт (талбайд тооцсон)</td><td>1.15 м²</td></tr>
+      <tr><td>Хувцасны шүүгээ</td><td>0.44 м²</td></tr>
+    </table>
+  </section>
+
+  <p class="note">Ханын уртыг барилгын танилцуулга дахь зураг, өрөөний талбайгаас ойролцоогоор тооцсон тул хэмжээ ±15 см орчим зөрж болно. Радиаторын байрлалыг барилгын компанийн видеоноос ойролцоогоор авсан. Тавилга авахаасаа өмнө газар дээр нь хэмжээрэй.</p>
+`
+  }},
+
+  // buttons of options that are not offered any more. build() still looks for them, so they are in the page, out of sight
+  parked:`
   <div id="parked" hidden>
   <section>
     <h2>Folding table</h2>
@@ -169,15 +271,34 @@ panel:`
 
     <p id="partyDesc" hidden>Ten people: three on the sofa, two on bar stools, one on the pouf, one on a floor cushion, one standing in the kitchen and two in the bedroom. Keep two or three folding stools in the hall closet for nights like this.</p>
   </div>
+`,
+
+panel:`
+  <header>
+    <h1>Buyant-Od, unit C <span>40.52 m²</span></h1>
+    <p class="sub">One-bedroom layout for one person, with room for a partner and friends.</p>
+    <p class="sub"><a href="?flat=a">See flat A, 57.38 m²</a></p>
+  </header>
+
+  <section>
+    <h2>Your plan</h2>
+    <ul>
+      <li class="asbuilt"><b>Bedroom.</b> Storage bed with drawers, no wardrobe. Clothes go under the bed.</li>
+      <li><b>Kitchen.</b> Open to the hall and living room, with a long bar running to the fridge, black cabinets and oak.</li>
+      <li class="asbuilt"><b>Living room.</b> One sofa facing a 55 inch TV on a rolling stand against the east wall. The folding table waits, folded, at the sofa's south end.</li>
+      <li><b>Bathroom.</b> Corner shower with a quarter-round sliding door.</li>
+      <li class="asbuilt"><b>Look.</b> Black and white, full-height walls.</li>
+    </ul>
+  </section>
 
   <section>
     <h2>How the space is saved</h2>
     <ul>
-      <li><b>Storage without a wardrobe.</b> Bed drawers and the hall closet replace it. </li>
-      <li><b>Desk outside the bed's footprint.</b> 150 × 68 cm gaming desk with two 27" monitors. It sits clear of the bed, or under it in the loft version.</li>
-      <li><b>Figures on walls, not floor.</b> Shelves above the desk, away from the balcony sun. The living room has no figure cabinets, so the wall by the TV stays open.</li>
-      <li><b>Breakfast bar, not a dining table.</b> The stools tuck fully under. For guests, use a lift-top coffee table and the sofa bed.</li>
-      <li><b>TV on a rolling stand.</b> A 55-inch TV is only about 122 cm wide, and the stand lets you roll it aside or turn it.</li>
+      <li class="asbuilt"><b>Storage without a wardrobe.</b> Bed drawers and the hall closet replace it. </li>
+      <li class="asbuilt"><b>Desk outside the bed's footprint.</b> 150 × 68 cm gaming desk with two 27" monitors. It sits clear of the bed.</li>
+      <li class="asbuilt"><b>Figures on walls, not floor.</b> Shelves above the desk, away from the balcony sun. The living room has no figure cabinets, so the wall by the TV stays open.</li>
+      <li><b>Breakfast bar, not a dining table.</b> The stools tuck fully under. <span class="asbuilt">For guests, open the folding table.</span></li>
+      <li class="asbuilt"><b>TV on a rolling stand.</b> A 55-inch TV is only about 122 cm wide, and the stand lets you roll it aside or turn it.</li>
       <li><b>Shower, not bath.</b> Same bathroom walls, more usable room inside them.</li>
     </ul>
   </section>
