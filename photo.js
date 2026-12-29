@@ -3,7 +3,7 @@
    - surfaces darken softly where they meet: in corners, under and behind furniture (screen-space ambient occlusion);
    - bright windows and lit lamps glow a little (bloom; computers only);
    - the colour gets a gentle grade: a touch more contrast and colour, warmer highlights, cooler shadows (the viewer's own
-     vignette, #vig in index.html, already darkens the edges while walking and on the tour);
+     vignette, #vig in studio.html, already darkens the edges while walking and on the tour);
    - while the view stands still, the picture is drawn again a few dozen times with the camera moved by a fraction of a
      pixel and the results averaged, so edges come out clean and the shading smooth (a dozen times on phones).
    const p=PhotoLook(renderer,scene,camera,{lite,antialias,overlay}):

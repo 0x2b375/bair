@@ -1,0 +1,72 @@
+/* The front page. The colours and type are the studio's (studio.css). The page has the colour of the ground the plans were
+   photographed on, so the flats lie on it. */
+:root{
+  color-scheme:light;
+  --ground:#e4e2dc; --paper:#fdfbf6; --ink:#24262b; --muted:#5d5b55; --on-main:#fffdf8;
+  --display:"Bricolage Grotesque","Trebuchet MS",sans-serif; --body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --side:clamp(16px,4vw,64px); --gap:clamp(24px,3.2vw,48px);
+}
+html:lang(mn){--display:"Onest","IBM Plex Sans","Segoe UI",sans-serif}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1520px;padding:0 var(--side);background:var(--ground);color:var(--ink);font:400 17px/1.5 var(--body);-webkit-tap-highlight-color:transparent}
+html{background:var(--ground)}
+[hidden]{display:none!important}
+h1,h2,p{margin:0}
+h1,h2,#brand{font-family:var(--display);font-weight:700}
+a{color:inherit}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+
+header{display:flex;align-items:center;justify-content:space-between;padding:20px 0}
+#brand{display:flex;align-items:center;gap:10px;font-size:22px;line-height:1}
+#brand svg{width:30px;height:30px}
+#lang{display:grid;place-items:center;min-width:46px;height:46px;padding:0 13px;border-radius:16px;background:var(--paper);font-weight:600;font-size:14px;text-decoration:none}
+#lang:hover{background:#fff}
+
+/* the introduction and every flat share two columns: what you see from inside, and what you know about it */
+#intro,.flat{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);column-gap:var(--gap)}
+#intro{align-items:end;padding:clamp(20px,3.5vw,52px) 0 clamp(32px,4vw,60px)}
+h1{font-size:clamp(36px,5vw,76px);line-height:1.02;letter-spacing:-.025em;text-wrap:balance}
+html:lang(mn) h1{font-size:clamp(32px,4.2vw,62px);line-height:1.08}
+@media (min-width:861px){h1{text-wrap:wrap}}
+#intro p{max-width:34em;font-size:clamp(17px,1.3vw,19px);text-wrap:pretty}
+
+.flat{grid-template-areas:"inside head" "inside plan";grid-template-rows:auto 1fr;margin-bottom:clamp(64px,8vw,128px)}
+.head{grid-area:head;padding-bottom:20px}
+h2{font-size:clamp(30px,2.8vw,42px);line-height:1.1;letter-spacing:-.015em}
+h2 span{font-weight:500;color:var(--muted);white-space:nowrap}
+.head p{margin:10px 0 20px;max-width:34em;text-wrap:pretty}
+.go{display:inline-flex;align-items:center;min-height:52px;padding:10px 24px;border-radius:16px;background:var(--ink);color:var(--on-main);font-weight:600;text-decoration:none}
+.go:hover{background:#3a3d44}
+.head small{display:block;margin-top:10px;font-size:14px;color:var(--muted)}
+
+.inside{grid-area:inside}
+.photo{position:relative;display:block;overflow:hidden;border-radius:16px;background:#d6d3ca}
+.photo::before{content:'';display:block;padding-top:75%}
+.photo img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;transition:opacity .3s}
+.photo img.in{opacity:0}
+.rooms{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.rooms button{padding:8px 12px;background:var(--paper);border-radius:12px;text-align:left;font-size:15px;line-height:1.3}
+.rooms b{display:block;font-weight:600}
+.rooms span{font-size:14px;color:var(--muted)}
+.rooms button:hover{background:#fff}
+.rooms button[aria-pressed=true]{background:var(--ink);color:var(--on-main)}
+.rooms button[aria-pressed=true] span{color:#cfccc3}
+
+/* one scale for all the plans: the widest flat fills the column. The picture's edge is ground, so it hangs out by that much */
+.plan{grid-area:plan;position:relative;align-self:start;width:calc(var(--w)*min(100%,560px));margin-left:calc(min(100%,560px)*-.017)}
+.plan img{display:block;width:100%;height:auto}
+.plan svg{position:absolute;top:0;left:0;width:100%;height:100%}
+.plan g[data-room]{cursor:pointer;fill:transparent}
+.plan g[data-room]:hover{fill:rgba(243,154,31,.22)}
+.mark{pointer-events:none;transition:transform .45s cubic-bezier(.3,.7,.2,1)}
+
+footer{padding:0 0 40px;font-size:14px;color:var(--muted)}
+
+@media (max-width:860px){
+  #intro{display:block}
+  #intro p{margin-top:16px}
+  .flat{display:block}
+  .rooms{margin:8px 0 24px}
+}
+@media (prefers-reduced-motion:reduce){.photo img,.mark{transition:none}}

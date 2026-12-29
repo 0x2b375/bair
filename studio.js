@@ -25,20 +25,25 @@ function pics(root){each('.im[data-type]',e=>{e.appendChild(pic(e.dataset.type,e
 
 /* ---------- cards that open next to a button ---------- */
 let open=null;
-function pop(id,by,where){if(open&&open.el.id===id){shut();return;}shut();const el=$(id),r=by.getBoundingClientRect(),W=innerWidth,H=innerHeight;el.hidden=false;el.style.left=el.style.top='0';
+function pop(id,by,where){if(open&&open.el.id===id){shut();return;}shut();freeMouse();const el=$(id),r=by.getBoundingClientRect(),W=innerWidth,H=innerHeight;el.hidden=false;el.style.left=el.style.top='0';
   const w=el.offsetWidth,h=el.offsetHeight;let x,y;
   if(where==='left'){x=r.left-w-10;y=r.top;}else if(where==='up'){x=r.left+r.width/2-w/2;y=r.top-h-12;}else if(where==='right'){x=r.right-w;y=r.bottom+8;}else{x=r.left;y=r.bottom+8;}
   el.style.left=Math.max(12,Math.min(W-w-12,x))+'px';el.style.top=Math.max(12,Math.min(H-h-12,y))+'px';by.setAttribute('aria-expanded','true');open={el,by};
   const f=el.querySelector('[aria-current=true]>button,[aria-pressed=true],button,a,input');if(f)f.focus({preventScroll:true});}
 function shut(back){if(!open)return;open.el.hidden=true;open.by.setAttribute('aria-expanded','false');if(back)open.by.focus({preventScroll:true});open=null;}
-addEventListener('pointerdown',e=>{if(open&&!open.el.contains(e.target)&&!open.by.contains(e.target))shut();if(!$('bubble').hidden&&!$('bubble').contains(e.target))$('bubble').hidden=true;},true);
+addEventListener('pointerdown',e=>{if(open&&!open.el.contains(e.target)&&!open.by.contains(e.target)){shut();B.hook.spent=e;}if(!$('bubble').hidden&&!$('bubble').contains(e.target))$('bubble').hidden=true;},true);
+// menus, cards and the drawer need the cursor
+const freeMouse=()=>{if(document.pointerLockElement)document.exitPointerLock();};
 addEventListener('resize',()=>shut());
 // arrow keys go through the menu
 $('popMenu').addEventListener('keydown',e=>{if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;const l=[...$('popMenu').querySelectorAll('button,a')],i=l.indexOf(document.activeElement);l[(i+(e.key==='ArrowDown'?1:-1)+l.length)%l.length].focus();e.preventDefault();e.stopPropagation();});
 each('dialog',d=>{d.addEventListener('click',e=>{if(e.target===d||e.target.closest('[data-close]'))d.close();});});
-const show=d=>{shut();if(!d.open)d.showModal();};
+const show=d=>{shut();freeMouse();if(!d.open)d.showModal();};
 
 /* ---------- top: rooms, views, menu ---------- */
+// The address becomes that of the flat's own page, because a shared link shows the picture and the words of the page it names, and
+// this page is the same for every flat. That page leads back here. The room was only where to start.
+if(!BUYER&&/^http/.test(location.protocol))try{const u=new URL(location.href);if(B.FLAT.page)u.pathname=u.pathname.replace(/[^/]*$/,B.FLAT.page);u.searchParams.delete('room');history.replaceState(history.state,'',u.href);}catch(e){}
 const flatName=(()=>{const h=document.querySelector('#flatwords h1');return h?h.firstChild.textContent.trim():B.FLAT.title;})();
 $('bRooms').querySelector('b').textContent=flatName;
 document.querySelector('#loading b').textContent=flatName;
@@ -48,7 +53,7 @@ function here(){const p=B.view==='plan'?null:B.place,s=p?t(p.name):t('All rooms'
 pointer($('bRooms'),e=>{const el=$('popRooms'),now=B.view==='plan'?null:B.place;
   el.innerHTML='<h3>'+esc(t('Go to a room'))+'</h3>'+PLACES.map(p=>'<div class="room"'+(now&&now.key===p.key?' aria-current="true"':'')+'><button type="button" data-go="'+p.key+'">'+ic(ICON[p.key]||'door')+'<span><b>'+esc(t(p.name))+'</b><small>'+esc(t(p.area))+' · '+esc(roomDims(p))+'</small></span></button>'+
     (B.view==='first'||B.view==='third'?'<button type="button" class="walk" data-walk="'+p.key+'" aria-label="'+esc(t('Walk there'))+': '+esc(t(p.name))+'" title="'+esc(t('Walk there'))+'">'+ic('steps')+'</button>':'')+'</div>').join('')+
-    (other&&!BUYER?'<div class="foot"><a href="'+esc(other.getAttribute('href'))+'">'+esc(other.textContent)+'</a></div>':'');
+    (BUYER?'':'<div class="foot"><a href="index.html?lang='+B.ASKED+'">'+esc(t('All flats'))+'</a>'+(other?'<a href="'+esc(other.getAttribute('href'))+'">'+esc(other.textContent)+'</a>':'')+'</div>');
   pop('popRooms',$('bRooms'));});
 pointer($('popRooms'),e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.go)B.goPlace(b.dataset.go);else if(b.dataset.walk)B.goPlace(b.dataset.walk,true);shut();B.canvas.focus({preventScroll:true});});
 each('#modes button',b=>pointer(b,q=>{B.setView(b.dataset.view);if(q.detail)b.blur();}));
@@ -61,7 +66,7 @@ const HIDE=BUYER?['versions','compare','link','tour','export','import','reset']:
 pointer($('bMore'),()=>{const langs=$('bLang').hidden?'':'<a role="menuitem" href="'+esc((()=>{const v=new URL(location.href);v.searchParams.set('lang',$('bLang').lang);return v.href;})())+'">'+ic('info')+esc($('bLang').title)+'</a><hr>';let out='',line=false;
   MENU.forEach(m=>{if(!m){line=out!=='';return;}if(HIDE.includes(m[0])||m[0]==='full'&&!document.documentElement.requestFullscreen||m[0]==='reset'&&!D.touched)return;if(line)out+='<hr>';line=false;
     out+='<button type="button" role="menuitem" data-do="'+m[0]+'">'+ic(m[1])+esc(t(m[0]==='full'&&document.fullscreenElement?'Leave full screen':m[2]))+(m[3]&&!coarse?'<kbd>'+m[3]+'</kbd>':'')+'</button>';});
-  $('popMenu').innerHTML=(innerWidth<=760?langs:'')+out;pop('popMenu',$('bMore'),'right');});
+  $('popMenu').innerHTML=($('bLang').offsetWidth?'':langs)+out;pop('popMenu',$('bMore'),'right');});
 pointer($('popMenu'),e=>{const b=e.target.closest('[data-do]');if(!b)return;shut(true);DO[b.dataset.do]();});
 const DO={versions,compare:()=>compare(),about,hide(){clean(true);$('bShow').focus({preventScroll:true});},full,link:copyLink,photo:savePhoto,tour:buyerTour,model:saveModel,export:exportLayout,import:()=>$('fileLayout').click(),
   reset(){D.reset();B.toast(t('The layout is back as it was. Undo brings your changes back.'));},keys};
@@ -90,6 +95,12 @@ B.on('tod',timeUI);timeUI();
 pointer($('bTime'),()=>pop('popTime',$('bTime'),'left'));
 pointer($('bIn'),()=>B.zoom(.8));pointer($('bOut'),()=>B.zoom(1.25));pointer($('bReset'),()=>B.resetView());
 pointer($('bDim'),()=>B.setView(B.plan==='2d'?'plan3':'plan2'));
+
+/* ---------- the tape measure (measure.js) ---------- */
+// a click then sets a point, so redesigning and the film stop, and the cursor is free
+const tape=window.Tape?window.Tape(B,{coarse,changed(on){body.classList.toggle('measuring',on);$('bTape').setAttribute('aria-pressed',on);if(on)B.canvas.focus({preventScroll:true});}}):null;
+function measure(on){if(!tape||on===tape.on)return;if(!on){tape.stop();return;}shut();freeMouse();$('bubble').hidden=true;edit(false);if(B.view==='tour')B.setView('first');$('toast').classList.remove('show');tape.start();}
+if(tape)pointer($('bTape'),()=>measure(!tape.on));else{$('bTape').hidden=true;}
 
 /* ---------- the small plan ---------- */
 const mini=$('mini').querySelector('canvas'),mg=mini.getContext('2d'),mbase=document.createElement('canvas'),bd=B.FLAT.bounds||[-.2,-.2,B.W+.2,B.D+.2],MK=Math.min(96/(bd[2]-bd[0]),104/(bd[3]-bd[1])),MR=Math.min(2,devicePixelRatio||1);
@@ -134,7 +145,7 @@ pointer($('bCompare'),()=>compare());
 function pad(){const n=innerWidth<=760;B.PAD[0]=S.on?(n?66:74):n?134:74;B.PAD[1]=S.on?(n?30:16):BUYER?(n?170:20):n?178:118;}
 let tab='room',room=B.FLAT.home,cat='sofas',follow=true;
 const S={get on(){return !drawer.classList.contains('off');}};
-function edit(on){on=!!on;if(on===S.on)return;if(on&&B.view==='tour')B.setView('first');drawer.classList.toggle('off',!on);body.classList.toggle('drawer',on);body.classList.toggle('editing',on);$('bRedesign').setAttribute('aria-pressed',on);$('bubble').hidden=true;
+function edit(on){on=!!on;if(on===S.on)return;if(on){freeMouse();measure(false);}if(on&&B.view==='tour')B.setView('first');drawer.classList.toggle('off',!on);body.classList.toggle('drawer',on);body.classList.toggle('editing',on);$('bRedesign').setAttribute('aria-pressed',on);$('bubble').hidden=true;
   if(on){follow=true;if(B.view!=='plan'&&B.place)room=B.place.key;}D.setEditing(on);pad();if(B.view==='plan')requestAnimationFrame(()=>requestAnimationFrame(()=>B.resetView()));if(on){draw();drawer.querySelector('h2').focus({preventScroll:true});}else $('bRedesign').focus({preventScroll:true});}
 pointer($('bRedesign'),()=>edit(!S.on));
 const roomSel=(id,all)=>'<select id="'+id+'" aria-label="'+esc(t('Room'))+'">'+(all?'<option value="">'+esc(t('All rooms'))+'</option>':'')+PLACES.map(p=>'<option value="'+p.key+'"'+(p.key===room?' selected':'')+'>'+esc(t(p.name))+'</option>').join('')+'</select>';
@@ -216,15 +227,15 @@ function look(i){if(!i)return;const p=placeOf(D.roomOf(i)),z=D.sizeOf(i),want=Ma
 
 /* ---------- a click on a piece while just looking round ---------- */
 const bubble=$('bubble');
-B.on('tap',(it,e)=>{if(BUYER){B.sitOn(it.type.slice(0,2)==='n:'?it.type:it.id);return;}const r=stage.getBoundingClientRect(),d=D.defOf(it),s=d.seat||D.isNative(it.type)&&/^(sofa|bed|deskChair)$/.test(it.type.slice(2));
+B.on('tap',(it,e)=>{if(BUYER){B.sitOn(it.type.slice(0,2)==='n:'?it.type:it.id);return;}const held=B.looking;freeMouse();const r=stage.getBoundingClientRect(),d=D.defOf(it),s=d.seat||D.isNative(it.type)&&/^(sofa|bed|deskChair)$/.test(it.type.slice(2));
   bubble.innerHTML='<b>'+esc(D.name(it))+'</b>'+(s&&B.view!=='plan'?'<button type="button" data-b="sit">'+esc(t(d.cat==='beds'?'Lie down':'Sit'))+'</button>':'')+'<button type="button" class="go" data-b="edit">'+esc(t('Change'))+'</button>';
   bubble.hidden=false;const w=bubble.offsetWidth/2+8;bubble.style.left=Math.max(w,Math.min(r.width-w,e.clientX-r.left))+'px';bubble.style.top=Math.max(130,e.clientY-r.top)+'px';
-  bubble.onclick=q=>{const b=q.target.closest('button');if(!b)return;bubble.hidden=true;if(b.dataset.b==='sit')B.sitOn(D.isNative(it.type)?it.type:it.id);else{edit(true);D.select(it.id);}};});
+  bubble.onclick=q=>{const b=q.target.closest('button');if(!b)return;bubble.hidden=true;if(b.dataset.b==='sit'){B.sitOn(D.isNative(it.type)?it.type:it.id);if(held)B.takeMouse();}else{edit(true);D.select(it.id);}};});
 
 /* ---------- dialogs ---------- */
-function keys(){const T=coarse?[['Move','Left stick, or tap the floor'],['Look round','Drag'],['Zoom','Pinch'],['Use a door, tap or light','The button that appears'],['Change a piece','Tap it']]
-    :[['Walk','W A S D, or click the floor'],['Walk faster','Shift'],['Look round','Drag, or ← →'],['Use a door, tap or light','E'],['Zoom','Wheel, or + −'],['First or third person','V'],['Floor plan','P'],['3D plan','T'],['Layouts','1 – '+D.LOOKS.length],['Redesign','R'],['Choose a piece, then move it','Click, then drag'],['Move or turn the chosen piece','← ↑ ↓ →, [ ]'],['Remove the chosen piece','Delete'],['Undo, redo','Ctrl Z, Ctrl Shift Z'],['Save a photo','C'],['Hide controls','H'],['Go back','Esc']];
-  const no=BUYER?['Layouts','Redesign','Choose a piece, then move it','Move or turn the chosen piece','Remove the chosen piece','Undo, redo','Change a piece']:[];
+function keys(){const T=coarse?[['Move','Left stick, or tap the floor'],['Look round','Drag'],['Zoom','Pinch'],['Use a door, tap or light','The button that appears'],['Change a piece','Tap it'],['Measure','The ruler, then tap two points']]
+    :[['Walk','W A S D, or click the floor'],['Walk faster','Shift'],['Look round','Click, then move the mouse'],['Free the mouse','Esc'],['Look round while redesigning','Drag, or ← →'],['Use a door, tap or light','E'],['Zoom','Wheel, or + −'],['First or third person','V'],['Floor plan','P'],['3D plan','T'],['Measure','M, then click two points'],['Layouts','1 – '+D.LOOKS.length],['Redesign','R'],['Choose a piece, then move it','Click, then drag'],['Move or turn the chosen piece','← ↑ ↓ →, [ ]'],['Remove the chosen piece','Delete'],['Undo, redo','Ctrl Z, Ctrl Shift Z'],['Save a photo','C'],['Hide controls','H'],['Go back','Esc']];
+  const no=BUYER?['Layouts','Redesign','Look round while redesigning','Choose a piece, then move it','Move or turn the chosen piece','Remove the chosen piece','Undo, redo','Change a piece']:[];
   $('dlgKeys').innerHTML='<header><h2>'+esc(t('Controls'))+'</h2><button class="x" type="button" data-close aria-label="'+esc(t('Close'))+'">'+ic('x')+'</button></header><div class="body"><dl class="keys">'+T.filter(k=>!no.includes(k[0])).map(k=>'<dt>'+esc(t(k[0]))+'</dt><dd>'+esc(t(k[1]))+'</dd>').join('')+'</dl></div>';show($('dlgKeys'));}
 pointer($('bHelp'),keys);
 const when=ms=>{const d=new Date(ms),p=n=>(n<10?'0':'')+n;return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());};
@@ -240,10 +251,10 @@ function about(){each('#flatwords .asbuilt',e=>{e.hidden=B.hook.plain();});show(
 // the flat's list of rooms gets bars, longest first as the file has it, and the total under it
 (function(){const tb=document.querySelector('#flatwords table');if(tb){const rows=[...tb.rows].map(r=>({r,n:parseFloat(r.cells[1].textContent)})),max=Math.max(...rows.map(q=>q.n)),unit=rows[0].r.cells[1].textContent.replace(/[\d.\s]/g,'');rows.forEach(q=>{const i=document.createElement('i');i.style.width=q.n/max*100+'%';q.r.cells[0].appendChild(i);});
     const r=tb.insertRow();r.className='total';r.insertCell().textContent=t('Total');r.insertCell().textContent=rows.reduce((s,q)=>s+q.n,0).toFixed(2)+' '+unit;}
-  const g=()=>{$('tries').innerHTML='<h2>'+esc(t('Things to try'))+'</h2><ul>'+B.GOALS.map(q=>'<li'+(B.done.has(q[0])?' class="ok"':'')+'>'+esc(t(q[1]))+'</li>').join('')+'</ul>';};g();B.on('goal',g);})();
+  const g=()=>{$('tries').innerHTML='<h2>'+esc(t('Things to try'))+'</h2><ul>'+B.GOALS.map(q=>'<li'+(B.done.has(q[0])?' class="ok"':'')+'>'+esc(t(q[1]))+'</li>').join('')+'</ul>';};g();B.on('goal',g);B.on('design',g);})();
 
 /* ---------- compare ---------- */
-function compare(){shut();edit(false);const el=$('compare'),w=B.walk,pose=B.mode==='walk'?{x:w.x,z:w.z,yaw:w.yaw,pit:w.pit}:placeOf(B.FLAT.home).cam;let x=50,vers=D.versions(),pick=['now',(D.LOOKS.find(l=>l.key!==D.now.look)||D.LOOKS[0]).key];
+function compare(){shut();freeMouse();edit(false);measure(false);const el=$('compare'),w=B.walk,pose=B.mode==='walk'?{x:w.x,z:w.z,yaw:w.yaw,pit:w.pit}:placeOf(B.FLAT.home).cam;let x=50,vers=D.versions(),pick=['now',(D.LOOKS.find(l=>l.key!==D.now.look)||D.LOOKS[0]).key];
   const opts=s=>'<option value="now">'+esc(t('Current design'))+'</option><optgroup label="'+esc(t('Layouts'))+'">'+D.LOOKS.map(l=>'<option value="'+l.key+'"'+(s===l.key?' selected':'')+'>'+esc(t(l.name))+'</option>').join('')+'</optgroup>'+(vers.length?'<optgroup label="'+esc(t('Saved versions'))+'">'+vers.map(v=>'<option value="v:'+esc(v.id)+'">'+esc(v.name)+'</option>').join('')+'</optgroup>':'');
   el.innerHTML='<span class="bar"><button type="button" role="slider" aria-label="'+esc(t('Compare layouts'))+'" aria-valuemin="0" aria-valuemax="100">'+ic('compare')+'</button></span><div class="side l"><select aria-label="'+esc(t('Left side'))+'">'+opts(pick[0])+'</select></div><div class="side r"><select aria-label="'+esc(t('Right side'))+'">'+opts(pick[1])+'</select></div><button type="button" class="primary">'+esc(t('Done'))+'</button><span class="wait card">'+esc(t('Drawing both layouts'))+'</span>';
   el.hidden=false;el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label',t('Compare layouts'));$('stage').inert=drawer.inert=true;const knob=el.querySelector('.bar button'),sel=el.querySelectorAll('select'),pics=[null,null];
@@ -278,14 +289,14 @@ function saveModel(){const T=window.THREE;B.toast(t('Building the 3D model'));(T
     new T.GLTFExporter().parse(out,r=>{save(new Blob([r],{type:'model/gltf-binary'}),fileBase+'.glb');B.toast(t('3D model saved'));},{binary:true,onlyVisible:false,maxTextureSize:1024});}).catch(e=>{console.warn(e);B.toast(t('The 3D model could not be made. Check your connection and try again.'));});}
 // one file with the flat and this design in it, to send to someone: they can walk round and take the tour, not change it
 function buyerTour(){B.toast(t('Packing the tour into one file'));const get=u=>fetch(u).then(r=>{if(!r.ok)throw new Error(u);return r.text();});
-  (async()=>{const d=new DOMParser().parseFromString(await get(location.pathname),'text/html');
+  (async()=>{const d=new DOMParser().parseFromString(await get('studio.html'),'text/html');d.querySelectorAll('meta[property],meta[name^=twitter]').forEach(m=>m.remove());
     for(const l of d.querySelectorAll('link[rel=stylesheet]')){const h=l.getAttribute('href');if(/^https?:/.test(h))continue;const s=d.createElement('style');s.textContent=await get(h);l.replaceWith(s);}
     const used={};D.now.items.forEach(i=>{if(i.photo&&D.photos[i.photo])used[i.photo]=D.photos[i.photo];});
     d.getElementById('loadText').textContent=t('Opening the flat');d.querySelector('#loading b').textContent=flatName;
     const first=d.createElement('script');first.textContent=('window.BAIR_TOUR=1;window.BAIR_FLAT='+JSON.stringify(B.FLATKEY)+';window.BAIR_LANG='+JSON.stringify(B.LANG)+';window.BAIR_DESIGN='+JSON.stringify(D.now)+';window.BAIR_PHOTOS='+JSON.stringify(used)+';window.BAIR_TOD='+B.tod.toFixed(2)+';').replace(/</g,'\\u003c');
     d.querySelectorAll('script[src^="flats/"]').forEach(s=>{if(!new RegExp('-'+B.FLATKEY+'(-looks)?\\.js$').test(s.getAttribute('src')))s.remove();});
     const all=[...d.querySelectorAll('script[src]')];all[0].before(first);
-    for(const s of all){const code=await get(s.getAttribute('src')),n=d.createElement('script');n.textContent=code.replace(/<\/script/gi,'<\\/script').replace(/<!--/g,'<\\!--');s.replaceWith(n);}
+    for(const s of all){const code=await get(s.getAttribute('src')),n=d.createElement('script');if(s.dataset.step){n.type=s.type;n.dataset.step=s.dataset.step;}n.textContent=code.replace(/<\/script/gi,'<\\/script').replace(/<!--/g,'<\\!--');s.replaceWith(n);}
     save(new Blob(['<!doctype html>\n'+d.documentElement.outerHTML],{type:'text/html'}),fileBase+'-tour.html');B.toast(t('Tour saved. It is one file that opens in any browser.'));})()
   .catch(e=>{console.warn(e);B.toast(t(location.protocol==='file:'?'Open the page from its web address to download the tour.':'The tour could not be packed. Check your connection and try again.'));});}
 
@@ -294,7 +305,7 @@ function clean(v){shut();if(v)edit(false);body.classList.toggle('clean',v);if(v&
 pointer($('bShow'),()=>clean(false));
 function full(){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>{});}
 addEventListener('keydown',e=>{const el=e.target,typing=el.matches&&el.matches('input:not([type=range]):not([type=color]),select,textarea');
-  if(e.key==='Escape'){if(document.querySelector('dialog[open]'))return;if(closeCompare)closeCompare();else if(open)shut(true);else if(!bubble.hidden)bubble.hidden=true;else if(body.classList.contains('clean'))clean(false);else if(S.on){if(D.selected)D.select(null);else edit(false);}else if(B.view==='plan'||B.view==='tour')B.setView('first');else return;e.preventDefault();e.stopPropagation();return;}
+  if(e.key==='Escape'){if(document.querySelector('dialog[open]'))return;if(closeCompare)closeCompare();else if(open)shut(true);else if(!bubble.hidden)bubble.hidden=true;else if(body.classList.contains('clean'))clean(false);else if(tape&&tape.on)tape.back();else if(S.on){if(D.selected)D.select(null);else edit(false);}else if(B.view==='plan'||B.view==='tour')B.setView('first');else return;e.preventDefault();e.stopPropagation();return;}
   if(typing||closeCompare||document.querySelector('dialog[open]'))return;
   if((e.ctrlKey||e.metaKey)&&!e.altKey){if(BUYER||e.code!=='KeyZ'&&e.code!=='KeyY')return;if(e.code==='KeyY'||e.shiftKey)D.redo();else D.undo();e.preventDefault();return;}
   if(e.ctrlKey||e.metaKey||e.altKey)return;
@@ -303,7 +314,7 @@ addEventListener('keydown',e=>{const el=e.target,typing=el.matches&&el.matches('
     if(e.key==='Delete'||e.key==='Backspace'){D.drop(D.selected);e.preventDefault();return;}}
   if(e.repeat)return;const c=e.code;
   if(c==='KeyV')B.setView(B.view==='third'?'first':'third');else if(c==='KeyP')B.setView(B.view==='plan'&&B.plan==='2d'?'first':'plan2');else if(c==='KeyT')B.setView(B.view==='plan'&&B.plan==='3d'?'first':'plan3');
-  else if(c==='KeyH')clean(!body.classList.contains('clean'));else if(c==='KeyC')savePhoto();else if(e.key==='?')keys();else if(e.key==='+'||e.key==='=')B.zoom(.85);else if(e.key==='-')B.zoom(1.18);
+  else if(c==='KeyM'&&tape)measure(!tape.on);else if(c==='KeyH')clean(!body.classList.contains('clean'));else if(c==='KeyC')savePhoto();else if(e.key==='?')keys();else if(e.key==='+'||e.key==='=')B.zoom(.85);else if(e.key==='-')B.zoom(1.18);
   else if(!BUYER&&c==='KeyR')edit(!S.on);else if(!BUYER&&/^Digit[1-9]$/.test(c)){const l=D.LOOKS[c.slice(5)-1];if(l)setLook(l.key);}
 },true);
 
@@ -321,8 +332,8 @@ pad();addEventListener('resize',()=>{pad();B.refit();});looksUI();miniBase();vie
 if(window.BAIR_TOD)B.setTod(window.BAIR_TOD);
 if(D.broken)B.toast(t('That link is not complete. Ask for it again.'));
 if(D.lost)B.toast(t('{n} pieces in that link were not recognised and were left out.',{n:D.lost}));
-// the card goes once the first picture is up
-let frames=0;const gone=()=>{if(++frames<3){requestAnimationFrame(gone);return;}$('loading').classList.add('gone');setTimeout(()=>{$('loading').hidden=true;},400);
-  if(!B.store('bair.seen')&&!D.lost&&!D.broken){B.store('bair.seen','1');B.toast(t(coarse?'Drag to look round. Tap the floor to walk.':'Drag to look round. Click the floor to walk.'));}};requestAnimationFrame(gone);
-window.Studio={edit,compare,clean,look,seen,keys,versions,about,savePhoto,saveModel,buyerTour,draw,get room(){return room;},set tab(v){tab=v;draw();},set cat(v){cat=v;draw();}};
+// the loading screen goes once the first picture is up
+let frames=0,firstUp=false;const since=Date.now();B.on('frame',()=>{firstUp=true;});const gone=()=>{if(!firstUp&&Date.now()-since<15000||++frames<3){requestAnimationFrame(gone);return;}$('loading').classList.add('gone');setTimeout(()=>{$('loading').hidden=true;},400);
+  const drag=coarse||!B.canvas.requestPointerLock,seen=drag?'bair.seen':'bair.mouse';if(!B.store(seen)&&!D.lost&&!D.broken){B.store(seen,'1');B.toast(t(drag?'Drag to look round. Tap the floor to walk.':'Click the view, then move the mouse to look round. W A S D walks, Esc frees the mouse.'));}};requestAnimationFrame(gone);
+window.Studio={tape,measure,edit,compare,clean,look,seen,keys,versions,about,savePhoto,saveModel,buyerTour,draw,get room(){return room;},set tab(v){tab=v;draw();},set cat(v){cat=v;draw();}};
 })();

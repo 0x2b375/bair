@@ -34,6 +34,10 @@ kbd{font:600 11px/1 var(--body);padding:4px 6px;border:1px solid var(--line);bor
 #stage{position:relative;min-width:0;min-height:0;overflow:hidden;container:stage/inline-size;user-select:none;-webkit-user-select:none}
 #c{display:block;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-3px}
 #c:active{cursor:grabbing}
+body[data-mode=walk]:not(.editing) #c{cursor:default}
+/* the mouse is looking round: a click goes to this dot */
+.looking #stage::after{content:'';position:absolute;z-index:2;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(36,38,43,.55);pointer-events:none}
+.looking[data-view=third] #stage::after{left:62%}
 #stage>.card,#acts,#use,#joy,#toast{position:absolute;z-index:3}
 
 #bRooms{left:var(--gap);top:var(--gap);padding:7px 14px 8px;text-align:left;max-width:min(46cqw,260px);line-height:1.3}
@@ -122,8 +126,28 @@ body[data-view=plan] #pills.on{opacity:1;visibility:visible}
 #pills button:hover{background:#fff}
 #pills b{display:block;font-weight:600}
 #pills span{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
-.editing #pills button{pointer-events:none;background:rgba(253,251,246,.6);box-shadow:none}
+.editing #pills button,.measuring #pills button{pointer-events:none;background:rgba(253,251,246,.6);box-shadow:none}
 .holding #pills.on{opacity:.25}
+/* the tape measure: a line with a hold at each end, over the view */
+#tape{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:2}
+#tape svg{position:absolute;inset:0;width:100%;height:100%}
+#tape line{stroke:#fff;stroke-width:6;stroke-linecap:round}
+#tape line+line{stroke:var(--main);stroke-width:2.5}
+#tape .pin{position:absolute;left:-22px;top:-22px;width:44px;height:44px;pointer-events:auto;cursor:grab;touch-action:none}
+#tape .pin::after{content:"";position:absolute;inset:14px;border-radius:50%;background:var(--accent);border:3px solid #fff;box-shadow:0 0 0 1.5px var(--main)}
+#tape .held{cursor:grabbing}#tape .held::after{inset:11px}
+#tape .ghost{pointer-events:none;opacity:.75}
+#tape output{position:absolute;left:0;top:0;padding:4px 11px;border-radius:10px;background:var(--main);color:var(--on-main);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+#tapeBar{left:50%;bottom:var(--gap);transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:10px 10px 10px 18px;max-width:calc(100cqw - 2*var(--gap));width:max-content}
+#tapeBar p{margin:0;font-weight:600}
+#tapeBar b{font-size:18px;font-variant-numeric:tabular-nums;margin-right:12px}
+#tapeBar b+span{font-weight:400}
+#tapeBar small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+#tapeBar button{flex:none}
+.measuring #c{cursor:crosshair!important}
+.measuring #looks,.measuring #use,.measuring #bHelp{display:none}
+@media (max-width:760px) and (min-height:521px){body[data-view=plan].measuring:not(.drawer) #rail{bottom:132px}}
+#rail button[aria-pressed=true]{background:var(--main);color:var(--on-main)}
 
 /* pop-up cards */
 .pop{position:fixed;z-index:20;padding:8px;max-height:calc(100dvh - 24px);overflow:auto}
@@ -304,13 +328,17 @@ dialog .body{overflow-y:auto;padding:2px 22px 24px}
 #compare .wait{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:12px 18px;font-weight:600;z-index:3}
 
 /* loading, and no 3D */
-#loading{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:40;width:250px;padding:20px 22px;border-radius:20px;background:var(--paper);box-shadow:var(--shadow);transition:opacity .35s}
+/* fonts every device has: these words must not wait for a download */
+#loading{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:24px;background:#e2e1dc;font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;font-size:16px;transition:opacity .35s}
 #loading.gone{opacity:0;pointer-events:none}
-#loading b{display:block;font:700 18px/1.25 var(--display)}
-#loading span{color:var(--muted)}
-#loading i{display:block;height:4px;border-radius:4px;margin-top:14px;background:var(--line);overflow:hidden}
-#loading i::after{content:"";display:block;height:100%;width:40%;border-radius:4px;background:var(--accent);animation:load 1.3s ease-in-out infinite}
-@keyframes load{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
+#loading>div{width:min(340px,100%);min-height:212px}
+#loading svg{display:block;width:40px;height:40px}
+#loading b{display:block;margin:18px 0 16px;font-size:28px;font-weight:700;line-height:1.15;letter-spacing:-.01em;text-wrap:balance}
+#loadBar{display:block;height:8px;border-radius:8px;background:#c9c7bf;overflow:hidden}
+#loadBar i{display:block;height:100%;border-radius:8px;background:var(--main);transform:scaleX(0);transform-origin:0 0;transition:transform .3s ease-out}
+#loadText{display:block;margin-top:12px;font-weight:600}
+#loadNote{margin:4px 0 0;color:#55534d}
+#loadAgain{margin-top:16px;font-size:15px}
 #err{position:fixed;inset:0;margin:0;display:grid;place-items:center;padding:28px;text-align:center;font-size:16px;z-index:50;background:#e2e1dc;text-wrap:balance}
 
 /* what shows when */
@@ -322,16 +350,24 @@ body[data-mode=tour]:not(.drawer) #caption{display:block}
 .clean #bShow{display:flex;opacity:.0;transition:opacity .2s}
 .clean #stage:hover #bShow,.clean #bShow:focus-visible{opacity:1}
 .no3d>*:not(#err):not(#dlgAbout){display:none!important}
-body.no3d{display:block;overflow:auto}
-.no3d #err{position:static;display:block;padding:14px 20px;background:var(--main);color:var(--on-main);font-size:15px}
+body.no3d{display:flex;flex-direction:column;overflow:auto}
+.no3d #err{order:-1;position:static;display:block;padding:14px 20px;background:var(--main);color:var(--on-main);font-size:15px}
 .no3d #err a{margin-left:12px}
-.no3d #dlgAbout{display:block;position:static;margin:0 auto;box-shadow:none;border-radius:0;max-height:none;padding-top:22px}
+.no3d #err button{all:unset;margin-left:12px;text-decoration:underline;cursor:pointer}
+.no3d #err button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.no3d #dlgAbout{flex:none;display:block;position:static;margin:0 auto;box-shadow:none;border-radius:0;max-height:none;padding-top:22px}
 .no3d #dlgAbout>header,.no3d #tries{display:none}
 
+/* the Mongolian words are longer */
+@container stage (max-width:1075px){
+  :where(:lang(mn)) #modes button{padding:0 13px}
+  :where(:lang(mn)) #modes button span{display:none}
+}
 @container stage (max-width:1010px){
   #modes button{padding:0 13px}
   #modes button span{display:none}
 }
+@container stage (max-width:740px){.drawer #bLang{display:none}}   /* it is in the More menu then */
 @container stage (max-width:640px){
   #modes{top:calc(var(--gap) + 56px)}
   #modes button{padding:0 15px}
@@ -378,13 +414,14 @@ body.no3d{display:block;overflow:auto}
   #looks .im{height:34px}.look{width:62px}#lookTools button{width:32px;height:28px}
   #joy{bottom:112px}#use{bottom:104px}
   #rail{top:auto;bottom:74px;transform:none}#rail button{height:34px}
+  body[data-view=plan] #rail #bIn,body[data-view=plan] #rail #bOut{display:none}
 }
 @media (max-width:760px) and (max-height:520px){
   body:not(.drawer) #rail{bottom:110px}
-  #bIn,#bOut,#rail hr:not(.p){display:none}
+  #rail #bIn,#rail #bOut,#rail hr:not(.p){display:none}
   #joy{bottom:112px}
 }
-@media (prefers-reduced-motion:reduce){*{transition:none!important}#loading i::after{animation-duration:3s}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 #pills.tight span{display:none}#pills.tight button{padding:3px 7px;font-size:12px;border-radius:9px}
 
@@ -398,5 +435,7 @@ body.no3d{display:block;overflow:auto}
   body:not(.drawer) #acts .primary{width:auto;padding:0 14px 0 11px;gap:7px}
   body:not(.drawer) #acts .primary span{display:inline}
   body:not(.drawer) #bRooms{max-width:calc(100cqw - 208px)}
-  html[lang=mn] body:not(.drawer) #bRooms{max-width:calc(100cqw - 226px)}
+  body:not(.drawer) #bRooms b{font-size:clamp(12px,calc((100cqw - 236px)/8.5),15px)}
+  html[lang=mn] body:not(.drawer) #bRooms{max-width:calc(100cqw - 220px)}
+  html[lang=mn] body:not(.drawer) #bRooms b{font-size:clamp(12px,calc((100cqw - 250px)/9.25),15px)}
 }
